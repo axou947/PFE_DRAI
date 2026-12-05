@@ -1,13 +1,13 @@
 {
  "since": "2026-10-05",
- "last_market_day": "2026-12-03",
+ "last_market_day": "2026-12-04",
  "models": {
   "v2.2 (published)": {
    "name": "v2.2 (published)",
-   "days": 41,
+   "days": 42,
    "first_day": "2026-10-05",
    "chain_ok": true,
-   "alarm_days": 9,
+   "alarm_days": 10,
    "episodes_scored": 1,
    "detected": 1,
    "pending": 0,
@@ -17,10 +17,10 @@
   },
   "vix_term": {
    "name": "vix_term",
-   "days": 41,
+   "days": 42,
    "first_day": "2026-10-05",
    "chain_ok": true,
-   "alarm_days": 9,
+   "alarm_days": 10,
    "episodes_scored": 1,
    "detected": 1,
    "pending": 0,
@@ -30,10 +30,10 @@
   },
   "hy_credit": {
    "name": "hy_credit",
-   "days": 41,
+   "days": 42,
    "first_day": "2026-10-05",
    "chain_ok": true,
-   "alarm_days": 6,
+   "alarm_days": 7,
    "episodes_scored": 1,
    "detected": 1,
    "pending": 0,
@@ -92,17 +92,17 @@
     "v2.2 (published)": {
      "true_alarms": 1,
      "false_alarms": 0,
-     "alarm_days": 1
+     "alarm_days": 2
     },
     "vix_term": {
      "true_alarms": 1,
      "false_alarms": 0,
-     "alarm_days": 1
+     "alarm_days": 2
     },
     "hy_credit": {
      "true_alarms": 1,
      "false_alarms": 0,
-     "alarm_days": 1
+     "alarm_days": 2
     }
    }
   }
