@@ -41,3 +41,4 @@ date,regime,p_regime,model,data_provider,sha256
 2026-12-02,stress,0.4975,combined,regional,6c06a1bbf81774b220c89af2e663acfce3ae0c0f4b291313098e3bc9f5bf19f6
 2026-12-03,stress,0.5119,combined,regional,14bc84e72572efb082c4026a662800509beb4f5b4874dfbcc1f97bed2fcd643e
 2026-12-04,stress,0.5334,combined,regional,44a45ff586d691c7a6dc378d20daa3b6d0f3e365668d22fa03c249f1d3b4d94b
+2026-12-07,stress,0.5393,combined,regional,2dff02c48906926f22571bca8253b546d2324857993bb8d45b4c60350ab7c03a
