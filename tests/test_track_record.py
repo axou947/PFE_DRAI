@@ -319,3 +319,61 @@ def test_a_pipeline_on_the_same_data_reads_it_the_same_way(settings):
     copy_ = source.with_settings(copy.deepcopy(settings))
     assert copy_.provider is source.provider and copy_.raw is source.raw
     pd.testing.assert_frame_equal(copy_.scores, source.scores)
+
+
+def test_page_opens_on_a_plain_language_bulletin(settings, tmp_path):
+    """The page leads with today's weather, what to bring to the committee and the proof, all read from the record."""
+    s = _settings(settings)
+    days = pd.bdate_range("2026-10-01", periods=3)
+    _publish_days(s, tmp_path, days, alarm_on=days[2:])
+    live = read_live(tmp_path)
+    score = {
+        "episodes": [
+            {
+                "start": "2026-10-02",
+                "end": "2026-10-05",
+                "trigger": "drawdown",
+                "max_drawdown": -0.11,
+                "signal_date": "2026-10-01",
+                "latency_days": -1,
+                "status": "detected",
+            }
+        ],
+        "alarms": [
+            {"start": "2026-10-01", "end": "2026-10-02", "days": 2, "peak_score": 0.9, "false_alarm": True},
+            {
+                "start": "2026-10-05",
+                "end": None,
+                "open": True,
+                "days": 1,
+                "peak_score": 0.9,
+                "false_alarm": True,
+                "pending": True,
+            },
+        ],
+        "missing_days": 0,
+    }
+    record = _record()
+    for a in record["alarms"]:
+        a.update({"false_alarm": False, "open": False})
+    page = render(live, score, record, {"file": None}, s, "fr")
+    assert page.index('id="bulletin"') < page.index('id="live"')  # the bulletin comes first
+    assert "Vigie" in page and "Beau temps" in page and "À aborder en comité des risques" in page
+    assert "Alerte tempête active" in page and "1 / 1" in page and "1 jour avant le début" in page
+    tiles = re.findall(r'<div class="k">([^<]+)</div><div class="v">([^<]+)</div>', page)
+    assert ("Fausses alertes en suivi réel", "1") in tiles  # a pending alarm is not counted yet
+    assert 'href="#backtest"' in page and 'id="backtest"' in page
+    assert "&lt;a href" not in page  # links in the help texts are links, not escaped code
+
+
+def test_slowdown_is_tagged_experimental_everywhere(settings, tmp_path):
+    from pfe_drai.publish.page import _bulletin_section
+
+    s = _settings(settings)
+    _publish_days(s, tmp_path, pd.bdate_range("2026-10-01", periods=2))
+    live = read_live(tmp_path)
+    live.entries[-1]["regime"] = "slowdown"
+    board = {"regions": [{"region": "uk", "date": "2026-10-02", "regime": "slowdown", "alarm_on": False}]}
+    html_fr = _bulletin_section(live, {"unscored": True}, None, board, None, s, "fr")
+    assert "Ciel couvert" in html_fr and html_fr.count('class="exp"') == 2  # US bulletin and the UK card
+    assert "CFNAI" in html_fr

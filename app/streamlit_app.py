@@ -18,14 +18,14 @@ from pfe_drai.config import available_regions, load_settings, resolve  # noqa: E
 from pfe_drai.data import available_providers  # noqa: E402
 from pfe_drai.explain import dimension_inputs, explain, sentences  # noqa: E402
 from pfe_drai.features.build import active_features  # noqa: E402
-from pfe_drai.i18n import fmt_date, fmt_num, fmt_pct, t  # noqa: E402
+from pfe_drai.i18n import fmt_date, fmt_eur, fmt_num, fmt_pct, t  # noqa: E402
 from pfe_drai.learn.cards import REGIME_CARD  # noqa: E402
 from pfe_drai.models import available_models  # noqa: E402
 from pfe_drai.outlook import outlook as regime_outlook  # noqa: E402
 from pfe_drai.outlook import sentences as outlook_sentences  # noqa: E402
 from pfe_drai.pipeline import Pipeline  # noqa: E402
 from pfe_drai.publish import board as global_board  # noqa: E402
-from pfe_drai.publish.page import page_html  # noqa: E402
+from pfe_drai.publish.page import EXPERIMENTAL, WEATHER_ICON, page_html  # noqa: E402
 from pfe_drai.reporting import build_note, to_html, to_markdown, to_pdf  # noqa: E402
 from pfe_drai.scenarios import Fund, impact_table, load_funds, load_library, rank_scenarios  # noqa: E402
 from pfe_drai.scenarios.portfolio import PortfolioError, holdings_impact, parse_portfolio  # noqa: E402
@@ -52,7 +52,7 @@ from pfe_drai.world import (  # noqa: E402
     snapshot,
 )
 
-st.set_page_config(page_title="PFE DRAI", page_icon="📈", layout="wide")
+st.set_page_config(page_title="Vigie", page_icon="⛅", layout="wide")
 
 
 # ---------------------------------------------------------------- data & cache
@@ -123,6 +123,8 @@ dark = st.sidebar.toggle(t("app.dark_mode", lang), key="dark_mode")  # kept for 
 theme = get_theme(dark)
 TEXT, MUTED, GRID, DIM_COLORS = theme.text, theme.muted, theme.grid, theme.dims
 st.markdown(css(theme), unsafe_allow_html=True)
+# Committee users see the published settings; expert mode shows the knobs and the analysis tabs.
+expert = st.sidebar.toggle(t("app.expert", lang), key="expert_mode", help=t("app.expert_help", lang))
 
 st.sidebar.header(t("app.settings", lang))
 zone = st.sidebar.selectbox(t("app.region", lang), available_regions(), format_func=lambda r: t(f"region.{r}", lang))
@@ -130,15 +132,27 @@ providers = available_providers()
 # `python -m pfe_drai --provider fred app` passes its choice through PFE_DRAI_PROVIDER.
 default_provider = os.environ.get("PFE_DRAI_PROVIDER") or settings["data"]["provider"]
 if zone == "us":
-    provider = st.sidebar.selectbox(t("app.data_source", lang), providers, index=providers.index(default_provider))
+    provider = (
+        st.sidebar.selectbox(t("app.data_source", lang), providers, index=providers.index(default_provider))
+        if expert
+        else default_provider
+    )
 else:
     # A region has its own data source (config/regions/<region>.yaml): the choice is not offered.
     provider = load_settings(region=zone)["data"]["provider"]
-    st.sidebar.caption(f"{t('app.data_source', lang)}: {provider}")
+    if expert:
+        st.sidebar.caption(f"{t('app.data_source', lang)}: {provider}")
     st.warning(t(f"region.experimental.{zone}", lang))
 models = available_models()
-model = st.sidebar.selectbox(
-    t("app.model", lang), models, index=models.index(settings["models"]["default"]), format_func=lambda m: t(f"model.{m}", lang)
+model = (
+    st.sidebar.selectbox(
+        t("app.model", lang),
+        models,
+        index=models.index(settings["models"]["default"]),
+        format_func=lambda m: t(f"model.{m}", lang),
+    )
+    if expert
+    else settings["models"]["default"]
 )
 
 try:
@@ -153,9 +167,12 @@ except Exception as exc:  # noqa: BLE001 - show the reason instead of a stack tr
 dates = probs.index
 as_of = st.sidebar.date_input(t("app.as_of", lang), value=dates[-1].date(), min_value=dates[0].date(), max_value=dates[-1].date())
 as_of = dates[dates.searchsorted(pd.Timestamp(as_of), side="right") - 1]
-threshold = st.sidebar.slider(
-    t("app.stress_threshold", lang), 0.2, 0.9, float(settings["validation"]["stress_probability_threshold"]), 0.05
-)
+published_threshold = float(settings["validation"]["stress_probability_threshold"])
+if expert:
+    threshold = st.sidebar.slider(t("app.stress_threshold", lang), 0.2, 0.9, published_threshold, 0.05)
+else:
+    threshold = published_threshold
+    st.sidebar.caption(t("app.defaults", lang, model=t(f"model.{model}", lang), threshold=fmt_pct(published_threshold, lang)))
 pipeline.settings["validation"]["stress_probability_threshold"] = threshold
 pipeline.settings["alerts"]["stress_probability"] = threshold
 
@@ -175,18 +192,23 @@ state = pipeline.state(model, as_of)
 st.title(t("app.title", lang))
 st.caption(f"{t('app.subtitle', lang)} · {fmt_date(state.date, lang)}")
 
-tab_dash, tab_board, tab_learn_b, tab_learn_p, tab_world, tab_hist, tab_track, tab_alerts, tab_scen = st.tabs(
-    [
-        t("tab.dashboard", lang),
-        t("tab.board", lang),
-        t("tab.learn_beginner", lang),
-        t("tab.learn_pro", lang),
-        t("tab.world", lang),
-        t("tab.history", lang),
-        t("tab.track_record", lang),
-        t("tab.alerts", lang),
-        t("tab.scenarios", lang),
-    ]
+# The committee's path first: today's weather, then the crash tests and the note. Expert tabs only in expert mode.
+TAB_KEYS = {
+    "dash": "tab.dashboard",
+    "scen": "tab.scenarios",
+    "board": "tab.board",
+    "world": "tab.world",
+    "hist": "tab.history",
+    "track": "tab.track_record",
+    "alerts": "tab.alerts",
+    "learn_b": "tab.learn_beginner",
+    "learn_p": "tab.learn_pro",
+}
+EXPERT_TABS = {"hist", "alerts", "learn_p"}
+shown = [k for k in TAB_KEYS if expert or k not in EXPERT_TABS]
+tabs = dict(zip(shown, st.tabs([t(TAB_KEYS[k], lang) for k in shown]), strict=True))
+tab_dash, tab_scen, tab_board, tab_world, tab_track, tab_learn_b = (
+    tabs[k] for k in ("dash", "scen", "board", "world", "track", "learn_b")
 )
 
 # ================================================================ DASHBOARD
@@ -194,15 +216,23 @@ with tab_dash:
     c1, c2 = st.columns([1, 1.3])
     with c1:
         p_now = state.probabilities[state.regime]
+        exp_badge = (
+            f' <span class="chip" style="font-size:.75rem;vertical-align:middle">{t("experimental", lang)}</span>'
+            if state.regime in EXPERIMENTAL
+            else ""
+        )
         st.markdown(
             f"""<div class="regime-card" style="--c:{colors[state.regime]}">
             <p class="label">{t("dash.current_regime", lang)} · {t(f"model.{model}", lang)}</p>
-            <p class="name">{reg(state.regime)}</p>
+            <p class="name">{WEATHER_ICON.get(state.regime, "")} {t(f"weather.{state.regime}", lang)}{exp_badge}</p>
+            <p class="label">{reg(state.regime)}</p>
             <p class="desc">{t(f"regime.{state.regime}.desc", lang)}</p>
             <p class="label" style="margin-top:8px">{t("dash.confidence", lang)} : <b>{fmt_pct(p_now, lang)}</b></p>
             </div>""",
             unsafe_allow_html=True,
         )
+        if state.regime in EXPERIMENTAL:
+            st.caption(t(f"experimental.{state.regime}", lang))
         alarm = state.alarm
         if alarm["on"]:
             st.error(t("dash.alarm_on", lang, date=fmt_date(pd.Timestamp(alarm["since"]), lang)), icon="🚨")
@@ -591,7 +621,10 @@ if zone == "us":
         regime_colors=colors,
         style=base_layout,
     )
-for level, tab in (("beginner", tab_learn_b), ("pro", tab_learn_p)):
+for level, key in (("beginner", "learn_b"), ("pro", "learn_p")):
+    if key not in tabs:
+        continue
+    tab = tabs[key]
     with tab:
         if zone != "us":
             st.info(t("learn.us_only", lang))
@@ -1042,151 +1075,154 @@ with tab_world:
             )
 
 # ================================================================ HISTORY
-with tab_hist:
-    result = evaluate(
-        probs,
-        pipeline.prices["equity"],
-        pipeline.episodes,
-        pipeline.settings,
-        truth=pipeline.truth,
-        rule=pipeline.labels,
-        score=pipeline.alarm_score(model),
-    )
-    targets = settings["validation"]["targets"]
-    st.subheader(t("hist.metrics", lang))
-    st.caption(t("hist.targets", lang, latency=targets["max_median_latency_days"], fp=targets["max_false_positives_per_year"]))
-    m = st.columns(5)
-    lat = result["median_latency"]
-    m[0].metric(
-        t("hist.median_latency", lang),
-        t("hist.latency_unit", lang, value=f"{lat:.0f}") if lat == lat else "–",
-        t("hist.target_met", lang) if result["meets_latency_target"] else t("hist.target_missed", lang),
-        delta_color="normal" if result["meets_latency_target"] else "inverse",
-    )
-    m[1].metric(
-        t("hist.false_positives", lang),
-        fmt_num(result["false_positives_per_year"], lang).lstrip("+"),
-        t("hist.target_met", lang) if result["meets_fp_target"] else t("hist.target_missed", lang),
-        delta_color="normal" if result["meets_fp_target"] else "inverse",
-    )
-    m[2].metric(t("hist.detected", lang), f"{result['detected']} / {result['n_episodes']}")
-    m[3].metric(t("hist.ece", lang), fmt_num(result["ece"], lang, 3).lstrip("+"))
-    if "accuracy_truth" in result:
-        m[4].metric(t("hist.accuracy_truth", lang), fmt_pct(result["accuracy_truth"], lang))
-    else:
-        m[4].metric(t("hist.switches", lang), f"{result['switches_per_year']:.1f}")
-
-    st.subheader(t("hist.regime_probabilities", lang))
-    fig = go.Figure()
-    for r in regimes:
-        fig.add_scatter(
-            x=probs.index,
-            y=probs[r],
-            stackgroup="one",
-            name=reg(r),
-            line=dict(width=0.5, color=colors[r]),
-            hovertemplate=f"{reg(r)}: %{{y:.0%}}<extra></extra>",
-        )
-    fig.update_yaxes(range=[0, 1], tickformat=".0%")
-    st.plotly_chart(base_layout(fig, 320, hovermode="x unified"), width="stretch")
-
-    c1, c2 = st.columns([1.4, 1])
-    with c1:
-        st.subheader(t("hist.episodes", lang))
-        ep = settings["validation"]["episodes"]
-        st.caption(t("hist.episode_rule", lang, dd=fmt_pct(ep["drawdown_threshold"], lang), q=int(ep["vol_quantile"] * 100)))
-        table = result["episodes"].copy()
-        if len(table):
-            table = pd.DataFrame(
-                {
-                    t("hist.col.start", lang): table["start"].map(lambda d: fmt_date(d, lang)),
-                    t("hist.col.end", lang): table["end"].map(lambda d: fmt_date(d, lang)),
-                    t("hist.col.trigger", lang): table["trigger"].map(lambda x: t(f"hist.trigger.{x}", lang)),
-                    t("hist.col.drawdown", lang): table["max_drawdown"].map(lambda v: fmt_pct(v, lang, 1)),
-                    t("hist.col.latency", lang): table["latency_days"].map(
-                        lambda v: t("hist.not_detected", lang) if pd.isna(v) else f"{v:+.0f}"
-                    ),
-                }
-            )
-            st.dataframe(table, hide_index=True, width="stretch")
-        st.caption(t("hist.latency_help", lang))
-    with c2:
-        st.subheader(t("hist.calibration", lang))
-        # As known on the chosen date: out-of-sample days whose outcome was already known.
-        cal = calibration_report(probs["stress"], pipeline.episodes, pipeline.settings, until=as_of)
-        curves = [(t("hist.cal.calibrated", lang), cal, colors["stress"])]
-        score = pipeline.alarm_score(model)
-        raw = None
-        if not score.equals(probs["stress"]):
-            raw = calibration_report(score, pipeline.episodes, pipeline.settings, until=as_of)
-            curves.append((t("hist.cal.raw", lang), raw, MUTED))
-        fig = go.Figure()
-        fig.add_scatter(
-            x=[0, 1], y=[0, 1], mode="lines", line=dict(color=MUTED, dash="dot", width=1), showlegend=False, hoverinfo="skip"
-        )
-        for name, report, color in curves:
-            rel = report["reliability"]
-            fig.add_scatter(
-                x=rel["predicted"],
-                y=rel["observed"],
-                mode="lines+markers",
-                name=name,
-                marker=dict(size=6 + 18 * (rel["count"] / max(rel["count"].max(), 1)) ** 0.5, color=color),
-                line=dict(color=color, width=2, dash="solid" if color != MUTED else "dash"),
-                customdata=rel["count"],
-                hovertemplate=f"{name}<br>%{{x:.0%}} → %{{y:.0%}} (n=%{{customdata}})<extra></extra>",
-            )
-        fig.update_xaxes(title=t("hist.predicted", lang), range=[0, 1], tickformat=".0%")
-        fig.update_yaxes(title=t("hist.observed", lang), range=[0, 1], tickformat=".0%")
-        fig = base_layout(fig, 360)
-        fig.update_layout(legend=dict(orientation="h", y=-0.32))
-        st.plotly_chart(fig, width="stretch")
-        if raw is not None and cal["n_days"]:
-            st.caption(
-                t(
-                    "hist.cal.scores",
-                    lang,
-                    brier=fmt_num(cal["brier"], lang, 3).lstrip("+"),
-                    brier_raw=fmt_num(raw["brier"], lang, 3).lstrip("+"),
-                    ece=fmt_num(cal["ece"], lang, 3).lstrip("+"),
-                    ece_raw=fmt_num(raw["ece"], lang, 3).lstrip("+"),
-                    days=cal["n_days"],
-                )
-            )
-        st.caption(t("hist.calibration_help", lang, h=settings["validation"]["calibration"]["target_horizon_days"]))
-
-    st.subheader(t("hist.compare", lang))
-    rows = []
-    for m_name in available_models():
-        r = evaluate(
-            get_probs(provider, m_name, zone),
+if "hist" in tabs:
+    with tabs["hist"]:
+        result = evaluate(
+            probs,
             pipeline.prices["equity"],
             pipeline.episodes,
             pipeline.settings,
             truth=pipeline.truth,
             rule=pipeline.labels,
-            score=pipeline.alarm_score(m_name),
+            score=pipeline.alarm_score(model),
         )
-        rows.append(
-            {
-                t("app.model", lang): t(f"model.{m_name}", lang),
-                t("hist.median_latency", lang): r["median_latency"],
-                t("hist.false_positives", lang): round(r["false_positives_per_year"], 2),
-                t("hist.detected", lang): f"{r['detected']} / {r['n_episodes']}",
-                t("hist.brier", lang): round(r["brier"], 3),
-                t("hist.ece", lang): round(r["ece"], 3),
-                t("hist.switches", lang): round(r["switches_per_year"], 1),
-                **({t("hist.accuracy_truth", lang): fmt_pct(r["accuracy_truth"], lang)} if "accuracy_truth" in r else {}),
-            }
+        targets = settings["validation"]["targets"]
+        st.subheader(t("hist.metrics", lang))
+        st.caption(
+            t("hist.targets", lang, latency=targets["max_median_latency_days"], fp=targets["max_false_positives_per_year"])
         )
-    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        m = st.columns(5)
+        lat = result["median_latency"]
+        m[0].metric(
+            t("hist.median_latency", lang),
+            t("hist.latency_unit", lang, value=f"{lat:.0f}") if lat == lat else "–",
+            t("hist.target_met", lang) if result["meets_latency_target"] else t("hist.target_missed", lang),
+            delta_color="normal" if result["meets_latency_target"] else "inverse",
+        )
+        m[1].metric(
+            t("hist.false_positives", lang),
+            fmt_num(result["false_positives_per_year"], lang).lstrip("+"),
+            t("hist.target_met", lang) if result["meets_fp_target"] else t("hist.target_missed", lang),
+            delta_color="normal" if result["meets_fp_target"] else "inverse",
+        )
+        m[2].metric(t("hist.detected", lang), f"{result['detected']} / {result['n_episodes']}")
+        m[3].metric(t("hist.ece", lang), fmt_num(result["ece"], lang, 3).lstrip("+"))
+        if "accuracy_truth" in result:
+            m[4].metric(t("hist.accuracy_truth", lang), fmt_pct(result["accuracy_truth"], lang))
+        else:
+            m[4].metric(t("hist.switches", lang), f"{result['switches_per_year']:.1f}")
 
-    st.subheader(t("hist.track_record", lang))
-    index_path = resolve(settings["publish"]["dir"]) / "index.csv"
-    if index_path.exists():
-        st.dataframe(pd.read_csv(index_path).iloc[::-1], hide_index=True, width="stretch")
-    else:
-        st.info(t("hist.no_track_record", lang))
+        st.subheader(t("hist.regime_probabilities", lang))
+        fig = go.Figure()
+        for r in regimes:
+            fig.add_scatter(
+                x=probs.index,
+                y=probs[r],
+                stackgroup="one",
+                name=reg(r),
+                line=dict(width=0.5, color=colors[r]),
+                hovertemplate=f"{reg(r)}: %{{y:.0%}}<extra></extra>",
+            )
+        fig.update_yaxes(range=[0, 1], tickformat=".0%")
+        st.plotly_chart(base_layout(fig, 320, hovermode="x unified"), width="stretch")
+
+        c1, c2 = st.columns([1.4, 1])
+        with c1:
+            st.subheader(t("hist.episodes", lang))
+            ep = settings["validation"]["episodes"]
+            st.caption(t("hist.episode_rule", lang, dd=fmt_pct(ep["drawdown_threshold"], lang), q=int(ep["vol_quantile"] * 100)))
+            table = result["episodes"].copy()
+            if len(table):
+                table = pd.DataFrame(
+                    {
+                        t("hist.col.start", lang): table["start"].map(lambda d: fmt_date(d, lang)),
+                        t("hist.col.end", lang): table["end"].map(lambda d: fmt_date(d, lang)),
+                        t("hist.col.trigger", lang): table["trigger"].map(lambda x: t(f"hist.trigger.{x}", lang)),
+                        t("hist.col.drawdown", lang): table["max_drawdown"].map(lambda v: fmt_pct(v, lang, 1)),
+                        t("hist.col.latency", lang): table["latency_days"].map(
+                            lambda v: t("hist.not_detected", lang) if pd.isna(v) else f"{v:+.0f}"
+                        ),
+                    }
+                )
+                st.dataframe(table, hide_index=True, width="stretch")
+            st.caption(t("hist.latency_help", lang))
+        with c2:
+            st.subheader(t("hist.calibration", lang))
+            # As known on the chosen date: out-of-sample days whose outcome was already known.
+            cal = calibration_report(probs["stress"], pipeline.episodes, pipeline.settings, until=as_of)
+            curves = [(t("hist.cal.calibrated", lang), cal, colors["stress"])]
+            score = pipeline.alarm_score(model)
+            raw = None
+            if not score.equals(probs["stress"]):
+                raw = calibration_report(score, pipeline.episodes, pipeline.settings, until=as_of)
+                curves.append((t("hist.cal.raw", lang), raw, MUTED))
+            fig = go.Figure()
+            fig.add_scatter(
+                x=[0, 1], y=[0, 1], mode="lines", line=dict(color=MUTED, dash="dot", width=1), showlegend=False, hoverinfo="skip"
+            )
+            for name, report, color in curves:
+                rel = report["reliability"]
+                fig.add_scatter(
+                    x=rel["predicted"],
+                    y=rel["observed"],
+                    mode="lines+markers",
+                    name=name,
+                    marker=dict(size=6 + 18 * (rel["count"] / max(rel["count"].max(), 1)) ** 0.5, color=color),
+                    line=dict(color=color, width=2, dash="solid" if color != MUTED else "dash"),
+                    customdata=rel["count"],
+                    hovertemplate=f"{name}<br>%{{x:.0%}} → %{{y:.0%}} (n=%{{customdata}})<extra></extra>",
+                )
+            fig.update_xaxes(title=t("hist.predicted", lang), range=[0, 1], tickformat=".0%")
+            fig.update_yaxes(title=t("hist.observed", lang), range=[0, 1], tickformat=".0%")
+            fig = base_layout(fig, 360)
+            fig.update_layout(legend=dict(orientation="h", y=-0.32))
+            st.plotly_chart(fig, width="stretch")
+            if raw is not None and cal["n_days"]:
+                st.caption(
+                    t(
+                        "hist.cal.scores",
+                        lang,
+                        brier=fmt_num(cal["brier"], lang, 3).lstrip("+"),
+                        brier_raw=fmt_num(raw["brier"], lang, 3).lstrip("+"),
+                        ece=fmt_num(cal["ece"], lang, 3).lstrip("+"),
+                        ece_raw=fmt_num(raw["ece"], lang, 3).lstrip("+"),
+                        days=cal["n_days"],
+                    )
+                )
+            st.caption(t("hist.calibration_help", lang, h=settings["validation"]["calibration"]["target_horizon_days"]))
+
+        st.subheader(t("hist.compare", lang))
+        rows = []
+        for m_name in available_models():
+            r = evaluate(
+                get_probs(provider, m_name, zone),
+                pipeline.prices["equity"],
+                pipeline.episodes,
+                pipeline.settings,
+                truth=pipeline.truth,
+                rule=pipeline.labels,
+                score=pipeline.alarm_score(m_name),
+            )
+            rows.append(
+                {
+                    t("app.model", lang): t(f"model.{m_name}", lang),
+                    t("hist.median_latency", lang): r["median_latency"],
+                    t("hist.false_positives", lang): round(r["false_positives_per_year"], 2),
+                    t("hist.detected", lang): f"{r['detected']} / {r['n_episodes']}",
+                    t("hist.brier", lang): round(r["brier"], 3),
+                    t("hist.ece", lang): round(r["ece"], 3),
+                    t("hist.switches", lang): round(r["switches_per_year"], 1),
+                    **({t("hist.accuracy_truth", lang): fmt_pct(r["accuracy_truth"], lang)} if "accuracy_truth" in r else {}),
+                }
+            )
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
+        st.subheader(t("hist.track_record", lang))
+        index_path = resolve(settings["publish"]["dir"]) / "index.csv"
+        if index_path.exists():
+            st.dataframe(pd.read_csv(index_path).iloc[::-1], hide_index=True, width="stretch")
+        else:
+            st.info(t("hist.no_track_record", lang))
 
 # ================================================================ GLOBAL BOARD
 with tab_board:
@@ -1294,63 +1330,64 @@ with tab_track:
             components.html(page, height=2600, scrolling=True)
 
 # ================================================================ ALERTS
-with tab_alerts:
-    alerts = pipeline.alerts(model)
-    alerts = alerts[alerts["date"] <= as_of]
-    st.subheader(t("alerts.rules", lang))
-    a = settings["alerts"]
-    st.markdown(
-        "\n".join(
-            [
-                f"- {t('alerts.rule.regime_change', lang, days=settings['validation']['confirm_days'])}",
-                f"- {t('alerts.rule.stress_probability', lang, value=fmt_pct(threshold, lang))}",
-                f"- {t('alerts.rule.early_warning', lang, value=fmt_pct(a['early_warning_probability'], lang))}",
-                f"- {t('alerts.rule.score_jump', lang, value=fmt_num(a['score_jump'], lang).lstrip('+'))}",
-            ]
-        )
-    )
-    if a.get("enabled", False):
-        st.caption(t("alerts.channels", lang, channels=", ".join(a.get("channels") or []) or "-"))
-        from pfe_drai import notify
-
-        st.markdown(f"**{t('alerts.preview', lang)}**")
-        message = notify.preview(resolve(settings["publish"]["dir"]), settings, lang)
-        if message is None:
-            st.caption(t("alerts.preview.none", lang))
-        else:
-            st.text(f"{message[0]}\n\n{message[1]}")
-
-    st.subheader(t("alerts.title", lang))
-    types = ["regime_change", "stress_probability", "early_warning", "score_jump"]
-    c1, c2 = st.columns([2, 1])
-    chosen = c1.multiselect(t("alerts.filter", lang), types, default=types, format_func=lambda x: t(f"alert.type.{x}", lang))
-    years = c2.slider(t("alerts.period", lang), 1, 25, 3, format="%d " + ("ans" if lang == "fr" else "years"))
-    view = alerts[alerts["type"].isin(chosen) & (alerts["date"] >= as_of - pd.DateOffset(years=years))]
-
-    def message(row) -> str:
-        if row["type"] == "regime_change":
-            return t("alert.msg.regime_change", lang, old=reg(row["old"]), new=reg(row["new"]))
-        if row["type"] == "score_jump":
-            return t(
-                "alert.msg.score_jump", lang, dimension=t(f"dimension.{row['old']}", lang), value=fmt_num(row["value"], lang)
+if "alerts" in tabs:
+    with tabs["alerts"]:
+        alerts = pipeline.alerts(model)
+        alerts = alerts[alerts["date"] <= as_of]
+        st.subheader(t("alerts.rules", lang))
+        a = settings["alerts"]
+        st.markdown(
+            "\n".join(
+                [
+                    f"- {t('alerts.rule.regime_change', lang, days=settings['validation']['confirm_days'])}",
+                    f"- {t('alerts.rule.stress_probability', lang, value=fmt_pct(threshold, lang))}",
+                    f"- {t('alerts.rule.early_warning', lang, value=fmt_pct(a['early_warning_probability'], lang))}",
+                    f"- {t('alerts.rule.score_jump', lang, value=fmt_num(a['score_jump'], lang).lstrip('+'))}",
+                ]
             )
-        return t(f"alert.msg.{row['type']}", lang, value=fmt_pct(row["value"], lang))
-
-    if view.empty:
-        st.info(t("alerts.none", lang))
-    else:
-        st.dataframe(
-            pd.DataFrame(
-                {
-                    t("alerts.date", lang): view["date"].map(lambda d: fmt_date(d, lang)),
-                    t("alerts.type", lang): view["type"].map(lambda x: t(f"alert.type.{x}", lang)),
-                    t("alerts.severity", lang): view["severity"].map(lambda x: t(f"alert.severity.{x}", lang)),
-                    t("alerts.message", lang): view.apply(message, axis=1),
-                }
-            ),
-            hide_index=True,
-            width="stretch",
         )
+        if a.get("enabled", False):
+            st.caption(t("alerts.channels", lang, channels=", ".join(a.get("channels") or []) or "-"))
+            from pfe_drai import notify
+
+            st.markdown(f"**{t('alerts.preview', lang)}**")
+            message = notify.preview(resolve(settings["publish"]["dir"]), settings, lang)
+            if message is None:
+                st.caption(t("alerts.preview.none", lang))
+            else:
+                st.text(f"{message[0]}\n\n{message[1]}")
+
+        st.subheader(t("alerts.title", lang))
+        types = ["regime_change", "stress_probability", "early_warning", "score_jump"]
+        c1, c2 = st.columns([2, 1])
+        chosen = c1.multiselect(t("alerts.filter", lang), types, default=types, format_func=lambda x: t(f"alert.type.{x}", lang))
+        years = c2.slider(t("alerts.period", lang), 1, 25, 3, format="%d " + ("ans" if lang == "fr" else "years"))
+        view = alerts[alerts["type"].isin(chosen) & (alerts["date"] >= as_of - pd.DateOffset(years=years))]
+
+        def message(row) -> str:
+            if row["type"] == "regime_change":
+                return t("alert.msg.regime_change", lang, old=reg(row["old"]), new=reg(row["new"]))
+            if row["type"] == "score_jump":
+                return t(
+                    "alert.msg.score_jump", lang, dimension=t(f"dimension.{row['old']}", lang), value=fmt_num(row["value"], lang)
+                )
+            return t(f"alert.msg.{row['type']}", lang, value=fmt_pct(row["value"], lang))
+
+        if view.empty:
+            st.info(t("alerts.none", lang))
+        else:
+            st.dataframe(
+                pd.DataFrame(
+                    {
+                        t("alerts.date", lang): view["date"].map(lambda d: fmt_date(d, lang)),
+                        t("alerts.type", lang): view["type"].map(lambda x: t(f"alert.type.{x}", lang)),
+                        t("alerts.severity", lang): view["severity"].map(lambda x: t(f"alert.severity.{x}", lang)),
+                        t("alerts.message", lang): view.apply(message, axis=1),
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+            )
 
 # ================================================================ SCENARIOS & COMMITTEE
 with tab_scen:
@@ -1426,6 +1463,8 @@ with tab_scen:
             st.caption(f"🔒 {t('portfolio.memory', lang)}")
     with c2:
         top_k = st.slider(t("scen.selected", lang), 1, len(scenarios), settings["scenarios"]["top_k"])
+        aum_m = st.number_input(t("scen.aum", lang), min_value=0.0, value=50.0, step=5.0, help=t("scen.aum_help", lang))
+        aum = aum_m * 1e6 if aum_m > 0 else None
         if portfolio is not None:
             st.caption(
                 t("portfolio.read", lang, n=len(portfolio.holdings), k=sum(1 for w in portfolio.weights.values() if w > 0))
@@ -1464,6 +1503,15 @@ with tab_scen:
                     t("portfolio.col.impact" if portfolio else "scen.col.impact", lang): ranking["id"].map(
                         lambda i: fmt_pct(impacts.loc[i, "total"], lang, 1)
                     ),
+                    **(
+                        {
+                            t("scen.col.impact_eur", lang): ranking["id"].map(
+                                lambda i: fmt_eur(impacts.loc[i, "total"] * aum, lang)
+                            )
+                        }
+                        if aum
+                        else {}
+                    ),
                 }
             ),
             hide_index=True,
@@ -1481,7 +1529,7 @@ with tab_scen:
                 x=[by_id[i].name[lang] for i in chosen_ids],
                 y=sel["total"],
                 marker_color=[colors[by_id[i].regime] for i in chosen_ids],
-                text=[fmt_pct(v, lang, 1) for v in sel["total"]],
+                text=[fmt_pct(v, lang, 1) + (f"<br>{fmt_eur(v * aum, lang)}" if aum else "") for v in sel["total"]],
                 textposition="outside",
                 cliponaxis=False,
                 hovertemplate="%{x}: %{y:.1%}<extra></extra>",
@@ -1505,7 +1553,7 @@ with tab_scen:
 
         st.subheader(t("scen.note", lang))
         st.caption(t("scen.note_help", lang))
-        note = build_note(pipeline, lang, model, fund=fund, date=as_of, top_k=top_k)
+        note = build_note(pipeline, lang, model, fund=fund, date=as_of, top_k=top_k, aum=aum)
         markdown = to_markdown(note)
         stamp = state.date.date().isoformat()
         d1, d2, d3 = st.columns(3)

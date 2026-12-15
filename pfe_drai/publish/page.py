@@ -75,6 +75,28 @@ padding:8px 10px;font-size:.8rem;box-shadow:0 4px 14px rgba(0,0,0,.12);display:n
 .tip b{font-variant-numeric:tabular-nums}
 .warnmark{background:var(--warn-bg);color:var(--warn-ink);border-radius:4px;padding:0 5px;font-size:.75rem;margin-left:6px}
 details{margin:8px 0}summary{cursor:pointer;color:var(--ink2)}
+.board td,.board th{white-space:normal}.board td:first-child,.board td:nth-child(2){white-space:nowrap}
+nav.toc{position:sticky;top:0;z-index:5;background:var(--page);border-bottom:1px solid var(--grid);margin:14px -16px 0;
+padding:8px 16px;display:flex;gap:16px;overflow-x:auto;white-space:nowrap;font-size:.86rem}
+nav.toc a{color:var(--ink2);text-decoration:none}
+nav.toc a:hover{color:var(--p)}section{scroll-margin-top:48px}
+.brand{display:flex;align-items:center;gap:10px}.brand .mark{width:34px;height:34px;border-radius:9px;background:var(--p);
+color:#fff;display:grid;place-items:center;font-weight:700;font-size:1.1rem}
+.exp{display:inline-block;font-size:.7rem;font-weight:600;letter-spacing:.03em;text-transform:uppercase;padding:1px 7px;
+border-radius:999px;background:var(--warn-bg);color:var(--warn-ink);margin-left:6px;vertical-align:middle}
+.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;margin:14px 0}
+@media (max-width:760px){.hero{grid-template-columns:1fr}}
+.today{border-left:6px solid var(--c);padding:18px 20px}.today .kicker{color:var(--ink2);font-size:.85rem;margin:0}
+.today .wx{display:flex;align-items:center;gap:14px;margin:8px 0 4px}.today .icon{font-size:3rem;line-height:1}
+.today .name{font-size:2rem;font-weight:700;line-height:1.1}.today .reg{color:var(--ink2);font-size:.9rem}
+.signal{margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--chip)}
+.signal.on{background:color-mix(in srgb,var(--alarm) 12%,var(--surface));color:var(--ink)}
+.signal .head{font-weight:650}.signal.on .head{color:var(--alarm)}.signal.on .head::before{content:"● "}
+.todo h3{margin:0 0 6px}.todo ul{margin:6px 0 8px;padding-left:20px}.todo li{margin:4px 0}
+.regions{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:8px 0}
+.region{border-left:4px solid var(--c)}.region .r{font-size:.82rem;color:var(--ink2)}
+.region .w{font-size:1.1rem;font-weight:650;margin:2px 0}.region .a{font-size:.8rem;color:var(--ink2)}
+.region .a.on{color:var(--alarm);font-weight:600}
 footer{margin-top:48px;color:var(--ink2);font-size:.82rem;border-top:1px solid var(--grid);padding-top:12px}
 """
 
@@ -562,11 +584,176 @@ def _verify_section(live: LiveRecord, lang: str) -> str:
     )
 
 
+# ---------------------------------------------------------------- today's bulletin (plain language)
+WEATHER_ICON = {"expansion": "☀️", "overheating": "🌡️", "slowdown": "☁️", "stress": "⛈️"}
+# Regimes whose displayed reading has not beaten its pre-registered reference (docs/SLOWDOWN_V23.md): tagged on every view.
+EXPERIMENTAL = ("slowdown",)
+
+
+def _exp_tag(regime: str | None, lang: str) -> str:
+    return (
+        f' <span class="exp" title="{_e(t(f"experimental.{regime}", lang))}">{_e(t("experimental", lang))}</span>'
+        if (regime in EXPERIMENTAL)
+        else ""
+    )
+
+
+def _weather(regime: str | None, lang: str) -> str:
+    return t(f"weather.{regime}", lang) if regime else "–"
+
+
+def _pts(value: float, lang: str) -> str:
+    text = f"{value * 100:+.1f}"
+    return text.replace(".", ",") if lang == "fr" else text
+
+
+def _live_track(score: dict, challengers: dict | None) -> dict | None:
+    """Live episodes caught, median delay and false alarms of the published model: from tonight's score when it is
+    computed on market data, otherwise from the scorecard the daily job wrote (the same published entries)."""
+    if score and not score.get("unscored"):
+        eps = [e for e in score.get("episodes", []) if e.get("status") != "pending"]
+        lats = sorted(e["latency_days"] for e in eps if e.get("latency_days") is not None)
+        false = sum(1 for a in score.get("alarms", []) if a.get("false_alarm") and not a.get("pending"))
+        median = None if not lats else float(pd.Series(lats).median())
+        return {"episodes": len(eps), "detected": len(lats), "median_latency": median, "false_alarms": false}
+    for m in ((challengers or {}).get("models") or {}).values():
+        if "published" in m.get("name", ""):
+            return {
+                "episodes": m.get("episodes_scored", 0) - m.get("pending", 0),
+                "detected": m.get("detected", 0),
+                "median_latency": m.get("median_latency"),
+                "false_alarms": m.get("false_alarms", 0),
+            }
+    return None
+
+
+def _bulletin_section(
+    live: LiveRecord, score: dict, bt: dict | None, board: dict | None, challengers: dict | None, settings: dict, lang: str
+) -> str:
+    """Today's US reading in plain words for a risk committee, the other regions, and the proof in four numbers.
+
+    Every figure is read from the published entries (or the recorded backtest): nothing is recomputed here.
+    """
+    out = [f'<section id="bulletin"><h2>{_e(t("nav.bulletin", lang))}</h2>']
+    if not live.entries:
+        return "".join(out) + f'<div class="card">{_e(t("bul.empty", lang))}</div></section>'
+    colors = settings["regimes"]["colors"]
+    last = live.last
+    regime = last.get("regime")
+    us = next((r for r in (board or {}).get("regions", []) if r["region"] == "us"), {})
+    p_regime = us.get("p_regime")
+    name = t(f"regime.{regime}", lang)
+    reg_line = _e(name if p_regime is None else t("bul.regime", lang, regime=name, prob=_pct(p_regime, lang)))
+    p_line = _e(t("bul.p_stress", lang, p=_pct(last.get("p_stress"), lang)))
+    if us.get("p_stress_change") is not None:
+        p_line += " · " + _e(t("bul.p_change", lang, v=_pts(us["p_stress_change"], lang)))
+    if last.get("alarm_on"):
+        signal = (
+            f'<div class="signal on"><div class="head">{_e(t("bul.alarm_on", lang, date=_date(last.get("alarm_since"), lang)))}'
+            f'</div><div class="small">{p_line}</div></div>'
+        )
+    else:
+        signal = (
+            f'<div class="signal"><div class="head">{_e(t("bul.alarm_off", lang))}</div><div class="small">{p_line}</div></div>'
+        )
+    was = ""
+    if us.get("week_ago_regime") and us["week_ago_regime"] != regime:
+        was = f'<p class="small muted">{_e(t("bul.was", lang, weather=_weather(us["week_ago_regime"], lang)))}</p>'
+    exp_note = f'<p class="small muted">{_e(t(f"experimental.{regime}", lang))}</p>' if regime in EXPERIMENTAL else ""
+    today = (
+        f'<div class="card today" style="--c:{_e(colors.get(regime, "#898781"))}">'
+        f'<p class="kicker">{_e(t("bul.kicker", lang, date=_date(last["date"], lang)))}</p>'
+        f'<div class="wx"><span class="icon" aria-hidden="true">{WEATHER_ICON.get(regime, "")}</span>'
+        f'<div><div class="name">{_e(_weather(regime, lang))}{_exp_tag(regime, lang)}</div>'
+        f'<div class="reg">{reg_line}</div></div></div>'
+        f'<p class="muted">{_e(t(f"regime.{regime}.desc", lang))}</p>{signal}{was}{exp_note}</div>'
+    )
+    todo = [t("bul.do.alarm", lang)] if last.get("alarm_on") and regime != "stress" else []
+    n = 1
+    while t(f"bul.do.{regime}.{n}", lang) != f"bul.do.{regime}.{n}":
+        todo.append(t(f"bul.do.{regime}.{n}", lang))
+        n += 1
+    committee = (
+        f'<div class="card todo"><h3>{_e(t("bul.committee", lang))}</h3><ul>'
+        + "".join(f"<li>{_e(x)}</li>" for x in todo)
+        + f'</ul><p class="small muted">{_e(t("bul.not_advice", lang))}</p></div>'
+    )
+    out.append(f'<div class="hero">{today}{committee}</div>')
+
+    others = [r for r in (board or {}).get("regions", []) if r["region"] != "us" and r.get("date")]
+    if others:
+        out.append(f'<h3>{_e(t("bul.regions", lang))}</h3><div class="regions">')
+        for r in others:
+            reg = r.get("regime")
+            region_key = f"board.name.{r['region']}"
+            alarm = (
+                f'<div class="a on">{_e(t("bul.storm_since", lang, date=_date(r.get("alarm_since"), lang)))}</div>'
+                if r.get("alarm_on")
+                else f'<div class="a">{_e(t("bul.no_alarm", lang))}</div>'
+            )
+            out.append(
+                f'<div class="card region" style="--c:{_e(colors.get(reg, "#898781"))}">'
+                f'<div class="r">{_e(t(region_key, lang))} · {_e(_date(r["date"], lang))}</div>'
+                f'<div class="w">{WEATHER_ICON.get(reg, "")} {_e(_weather(reg, lang))}{_exp_tag(reg, lang)}</div>{alarm}</div>'
+            )
+        out.append("</div>")
+
+    out.append(f"<h3>{_e(t('bul.trust', lang))}</h3>")
+    out.append('<div class="tiles">')
+    track = _live_track(score, challengers)
+    if track is not None:
+        if track["detected"]:
+            lat = track["median_latency"]
+            sub = t("bul.t.live_lat" if lat <= 0 else "bul.t.live_lat_after", lang, n=_days(abs(lat), lang))
+        else:
+            sub = t("bul.t.live_none", lang) if not track["episodes"] else ""
+        out.append(
+            _tile(
+                _e(t("bul.t.live", lang, date=_date(live.first, lang))),
+                _e(f"{track['detected']} / {track['episodes']}"),
+                _e(sub),
+            )
+        )
+        out.append(_tile(_e(t("bul.t.false", lang)), _e(track["false_alarms"]), _e(t("bul.t.false_sub", lang))))
+    if bt is not None:
+        m, period = bt["metrics"], bt["period"]
+        lat = m.get("median_latency")
+        out.append(
+            _tile(
+                _e(t("bul.t.bt", lang, start=period["start"][:4], end=period["end"][:4])),
+                _e(f"{m['detected']} / {m['n_episodes']}"),
+                _e(t("bul.t.bt_sub", lang, n=_num(abs(lat), lang, 0) if lat is not None else "–")),
+            )
+        )
+    anchored = sum(e["ots"] == "bitcoin" for e in live.entries)
+    out.append(_tile(_e(t("bul.t.sealed", lang)), _e(len(live.entries)), _e(t("bul.t.sealed_sub", lang, n=anchored))))
+    out.append(f'</div><p class="small muted">{_e(t("bul.trust.help", lang))}</p></section>')
+    return "".join(out)
+
+
+def _days(n: float, lang: str) -> str:
+    word = t("bul.day" if round(n) <= 1 else "bul.days", lang)
+    return f"{_num(n, lang, 0)} {word}"
+
+
+def _nav(lang: str, sections: list[str]) -> str:
+    keys = {
+        "bulletin": "nav.bulletin",
+        "board": "nav.world",
+        "live": "nav.live",
+        "verify": "nav.verify",
+        "challengers": "nav.challengers",
+        "backtest": "nav.backtest",
+        "method": "nav.method",
+    }
+    return '<nav class="toc">' + "".join(f'<a href="#{s}">{_e(t(keys[s], lang))}</a>' for s in sections) + "</nav>"
+
+
 def _board_section(board: dict | None, lang: str) -> str:
     """Every published region side by side, as published (publish/board.py)."""
     if not board or not board.get("regions"):
         return ""
-    out = [f'<h2 id="board">{_e(t("board.title", lang))}</h2>', f'<p class="muted">{_e(t("board.intro", lang))}</p>']
+    out = [f"<h2>{_e(t('board.title', lang))}</h2>", f'<p class="muted">{_e(t("board.intro", lang))}</p>']
     rows, late = [], []
     for r in board["regions"]:
         name = _e(t(f"board.name.{r['region']}", lang))
@@ -575,7 +762,7 @@ def _board_section(board: dict | None, lang: str) -> str:
             continue
         if r.get("late"):
             late.append(t("board.late", lang, region=t(f"board.name.{r['region']}", lang), date=_date(r["date"], lang)))
-        regime = _e(t(f"regime.{r['regime']}", lang)) if r.get("regime") else "–"
+        regime = _e(t(f"regime.{r['regime']}", lang)) + _exp_tag(r["regime"], lang) if r.get("regime") else "–"
         if r.get("p_regime") is not None:
             regime += f' <span class="muted">({_e(_pct(r["p_regime"], lang))})</span>'
         change = r.get("p_stress_change")
@@ -616,7 +803,7 @@ def _board_section(board: dict | None, lang: str) -> str:
         (t("board.col.since", lang), False),
         (t("board.col.record", lang), False),
     ]
-    out.append(_table(headers, rows))
+    out.append(f'<div class="board">{_table(headers, rows)}</div>')
     if late:
         out.append('<div class="notice">' + "<br>".join(_e(x) for x in late) + "</div>")
     out.append(f'<p class="small muted">{_e(t("board.note", lang))}</p>')
@@ -626,8 +813,7 @@ def _board_section(board: dict | None, lang: str) -> str:
 def _challengers_section(card: dict | None, repo: str, lang: str) -> str:
     """The challenger scorecard as the daily job wrote it (track_record/challengers/scorecard.json)."""
     out = [
-        f'<h2 id="challengers"><span class="badge live">{_e(t("tr.badge.live", lang))}</span>'
-        f"{_e(t('board.ch.title', lang))}</h2>",
+        f'<h2><span class="badge live">{_e(t("tr.badge.live", lang))}</span>{_e(t("board.ch.title", lang))}</h2>',
         f'<p class="muted">{t("board.ch.intro", lang, doc=f"{repo}/blob/main/docs/CHALLENGERS.md")}</p>',
     ]
     if not card or not card.get("since"):
@@ -832,7 +1018,10 @@ def _versions_section(versions: list[dict], current: str | None, live: LiveRecor
     """Every model configuration ever recorded, and the days the published one changed."""
     if not versions and not version_changes(live):
         return ""
-    out = [f"<h3>{_e(t('tr.ver.title', lang))}</h3>", _note(t("tr.ver.help", lang, doc=f"{repo}/blob/main/docs/TRACK_RECORD.md"))]
+    out = [
+        f"<h3>{_e(t('tr.ver.title', lang))}</h3>",
+        f'<p class="small muted">{t("tr.ver.help", lang, doc=_e(f"{repo}/blob/main/docs/TRACK_RECORD.md"))}</p>',
+    ]
     for change in version_changes(live):
         text = t("tr.ver.changed", lang, date=_date(change["date"], lang), old=change["from"] or "–", new=change["to"] or "–")
         out.append(f'<div class="notice">{_e(text)}</div>')
@@ -902,20 +1091,30 @@ def render(
     """
     repo = settings["publish"].get("repository_url", "").rstrip("/")
     other = "fr" if lang == "en" else "en"
+    board_html = _board_section(board, lang)
+    challengers_html = _challengers_section(challengers, repo, lang) if challengers is not None or board is not None else ""
+    sections = ["bulletin"] + (["board"] if board_html else []) + ["live", "verify"]
+    sections += (["challengers"] if challengers_html else []) + ["backtest", "method"]
     body = [
         '<header><div class="top">'
-        f"<h1>{_e(t('tr.title', lang))}</h1>"
+        f'<div class="brand"><span class="mark" aria-hidden="true">V</span><h1>{_e(t("tr.title", lang))}</h1></div>'
         + (f'<a href="{LANGS[other]}" hreflang="{other}">{_e(t("tr.lang_switch", lang))}</a>' if switch else "")
         + "</div>"
         f'<p class="muted">{_e(t("tr.subtitle", lang))}</p>'
         f'<p class="small muted">{_e(t("disclaimer", lang))} {_e(t("tr.no_signal", lang))}</p></header>',
-        _board_section(board, lang),
-        _live_section(live, score, settings["validation"]["stress_probability_threshold"], lang, settings, health or {}),
-        _verify_section(live, lang),
-        _challengers_section(challengers, repo, lang) if challengers is not None or board is not None else "",
-        _backtest_section(bt, bt_meta, repo, lang),
-        _versions_section(versions or [], bt["config_sha256"] if bt else None, live, repo, lang),
-        f'<h2>{_e(t("tr.method.title", lang))}</h2><div class="card">{_method(settings, repo, lang)}</div>',
+        _nav(lang, sections),
+        _bulletin_section(live, score, bt, board, challengers, settings, lang),
+        f'<section id="board">{board_html}</section>' if board_html else "",
+        '<section id="live">'
+        + _live_section(live, score, settings["validation"]["stress_probability_threshold"], lang, settings, health or {})
+        + "</section>",
+        f'<section id="verify">{_verify_section(live, lang)}</section>',
+        f'<section id="challengers">{challengers_html}</section>' if challengers_html else "",
+        f'<section id="backtest">{_backtest_section(bt, bt_meta, repo, lang)}'
+        + _versions_section(versions or [], bt["config_sha256"] if bt else None, live, repo, lang)
+        + "</section>",
+        f'<section id="method"><h2>{_e(t("tr.method.title", lang))}</h2><div class="card">{_method(settings, repo, lang)}</div>'
+        "</section>",
         f"<footer>{t('tr.footer', lang, repo=repo)}</footer>",
     ]
     forced = f' data-theme="{theme}"' if theme in ("light", "dark") else ""
