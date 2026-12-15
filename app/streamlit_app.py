@@ -58,58 +58,70 @@ st.set_page_config(page_title="Vigie", page_icon="⛅", layout="wide")
 
 
 # ---------------------------------------------------------------- data & cache
+# `python -m pfe_drai app --offline`: never download, read the last saved data (docs/FAST_START.md).
+OFFLINE = os.environ.get("PFE_DRAI_OFFLINE", "").strip().lower() in ("1", "true", "yes")
+
+
 @st.cache_resource(show_spinner=False)
-def get_pipeline(provider: str, zone: str = "us") -> Pipeline:
-    return Pipeline(load_settings(overrides={"data": {"provider": provider}}, region=zone))
+def get_pipeline(provider: str, zone: str = "us", mode: str = "daily") -> Pipeline:
+    """The data of the day: downloaded once a day and saved, so later starts open in seconds (docs/FAST_START.md)."""
+    return Pipeline(load_settings(overrides={"data": {"provider": provider}}, region=zone), snapshot=mode)
+
+
+def data_mode() -> str:
+    if OFFLINE:
+        return "offline"
+    return "refresh" if st.session_state.get("refresh_data") else "daily"
 
 
 @st.cache_data(show_spinner=False)
-def get_probs(provider: str, model: str, zone: str = "us") -> pd.DataFrame:
-    return get_pipeline(provider, zone).probabilities(model)
+def get_probs(provider: str, model: str, zone: str = "us", mode: str = "daily") -> pd.DataFrame:
+    return get_pipeline(provider, zone, mode).probabilities(model)
 
 
 @st.cache_data(show_spinner=False)
-def get_explanation(provider: str, model: str, zone: str, date: str, threshold: float) -> dict:
+def get_explanation(provider: str, model: str, zone: str, date: str, threshold: float, mode: str = "daily") -> dict:
     # `threshold` is part of the key: the sidebar slider changes the alarm the explanation reads.
-    return explain(get_pipeline(provider, zone), model, date)
+    return explain(get_pipeline(provider, zone, mode), model, date)
 
 
 @st.cache_data(show_spinner=False)
-def get_outlook(provider: str, model: str, zone: str, date: str) -> dict:
-    return regime_outlook(get_pipeline(provider, zone), model, date)
+def get_outlook(provider: str, model: str, zone: str, date: str, mode: str = "daily") -> dict:
+    return regime_outlook(get_pipeline(provider, zone, mode), model, date)
 
 
 @st.cache_data(show_spinner=False, ttl=3600)
-def get_world(provider: str):
+def get_world(provider: str, offline: bool = False):
     settings = load_settings()
-    prices, errors = fetch_prices(settings, provider)
+    prices, errors = fetch_prices(settings, provider, offline)
     return prices, indicators(prices, settings), errors
 
 
 @st.cache_data(show_spinner=False, ttl=3600)
-def get_world_fx(provider: str):
+def get_world_fx(provider: str, offline: bool = False):
     """Local per USD on the ETFs' trading days, the load errors, and the latest published rate."""
     settings = load_settings()
-    prices = get_world(provider)[0]
-    fx, errors = fetch_fx(settings, provider)
+    prices = get_world(provider, offline)[0]
+    fx, errors = fetch_fx(settings, provider, offline)
     rates = fx_rates(fx, load_markets(settings), prices.index, settings["world"]["fx_fill_days"])
     last = max((c.last_valid_index() for _, c in fx.items() if c.notna().any()), default=None)
     return rates, errors, last
 
 
 @st.cache_data(show_spinner=False, ttl=3600)
-def get_world_link(provider: str):
-    prices, ind, _ = get_world(provider)
+def get_world_link(provider: str, offline: bool = False):
+    prices, ind, _ = get_world(provider, offline)
     return link_to_us(prices, ind, load_settings())
 
 
 @st.cache_data(show_spinner=False)
-def get_track_record_page(provider: str, lang: str, files: tuple, theme: str) -> str:
+def get_track_record_page(provider: str, lang: str, files: tuple, theme: str, mode: str = "daily") -> str:
     """The public track-record page (docs/TRACK_RECORD.md), rebuilt when a file of track_record/ changes.
 
     Built on the configured settings, not on the sidebar threshold: the record is frozen.
     """
-    frozen = get_pipeline(provider).with_settings(load_settings(overrides={"data": {"provider": provider}}))  # US record
+    us_settings = load_settings(overrides={"data": {"provider": provider}})
+    frozen = get_pipeline(provider, "us", mode).with_settings(us_settings)  # the US record
     return page_html(frozen, resolve(settings["publish"]["dir"]), lang, theme)
 
 
@@ -164,11 +176,13 @@ model = (
     else settings["models"]["default"]
 )
 
+load_mode = data_mode()
 try:
-    pipeline = get_pipeline(provider, zone)
     with st.spinner(t("app.loading", lang)):
-        probs = get_probs(provider, model, zone)
-        early_probs = get_probs(provider, "gbm", zone)
+        pipeline = get_pipeline(provider, zone, load_mode)
+        probs = get_probs(provider, model, zone, load_mode)
+        early_probs = get_probs(provider, "gbm", zone, load_mode)
+    st.session_state.pop("refresh_data", None)  # downloaded and saved: later reruns read today's copy
 except Exception as exc:  # noqa: BLE001 - show the reason instead of a stack trace
     st.error(f"{type(exc).__name__}: {exc}")
     st.stop()
@@ -189,6 +203,23 @@ if pipeline.provider.is_live:
     st.sidebar.success(t("app.live_data", lang))
 else:
     st.sidebar.warning(t("app.synthetic_warning", lang))
+origin = pipeline.data_origin
+if origin.get("fetched_at"):  # a network source: say when the data was downloaded (docs/FAST_START.md)
+    stamp_at = pd.Timestamp(origin["fetched_at"])
+    when = stamp_at.strftime("%d/%m/%Y %H:%M") if lang == "fr" else stamp_at.strftime("%Y-%m-%d %H:%M")
+    if origin["origin"] == "fallback":
+        st.sidebar.warning(t("app.data_fallback", lang, when=when))
+        if expert:
+            st.sidebar.caption(origin.get("error", ""))
+    elif origin["origin"] == "offline":
+        st.sidebar.info(t("app.data_offline", lang, when=when))
+    else:
+        st.sidebar.caption(t("app.data_saved" if origin["origin"] == "saved" else "app.data_downloaded", lang, when=when))
+    if not OFFLINE and st.sidebar.button(t("app.data_refresh", lang), help=t("app.data_refresh_help", lang)):
+        st.session_state["refresh_data"] = True
+        get_pipeline.clear()
+        st.cache_data.clear()
+        st.rerun()
 with st.sidebar.expander(t("app.methodology", lang)):
     st.write(t("method.text", lang))
 st.sidebar.caption(t("disclaimer", lang))
@@ -394,7 +425,7 @@ with tab_dash:
             st.caption(t("dash.states_cube", lang))
 
     # Why this regime (pfe_drai/explain.py, docs/EXPLAIN.md): template sentences, no generated text.
-    explanation = get_explanation(provider, model, zone, as_of.date().isoformat(), threshold)
+    explanation = get_explanation(provider, model, zone, as_of.date().isoformat(), threshold, load_mode)
     why = sentences(explanation, lang)
     st.subheader(t("explain.title", lang))
     st.markdown(why["rule"] + (f" {why['model']}" if why["model"] else ""))
@@ -462,7 +493,7 @@ with tab_dash:
             st.markdown(f"- {line}")
 
     # Outlook from history (pfe_drai/outlook.py, docs/OUTLOOK.md): base rates of the displayed path, never a forecast.
-    view = get_outlook(provider, model, zone, as_of.date().isoformat())
+    view = get_outlook(provider, model, zone, as_of.date().isoformat(), load_mode)
     said = outlook_sentences(view, lang)
     st.subheader(t("outlook.title", lang))
     st.markdown(f"**{said['so_far']}**")
@@ -662,9 +693,12 @@ if "world" in tabs:
         markets = load_markets(settings)
         by_market = {m.id: m for m in markets}
         try:
-            w_prices, w_ind, w_errors = get_world(provider)
+            w_prices, w_ind, w_errors = get_world(provider, OFFLINE)
         except Exception as exc:  # noqa: BLE001 - show the reason, keep the other tabs working
             st.error(f"{type(exc).__name__}: {exc}")
+            w_prices = None
+        if w_prices is not None and w_prices.empty:  # offline before any world download was saved
+            st.info(t("app.offline_world", lang))
             w_prices = None
 
         if w_prices is not None:
@@ -740,7 +774,7 @@ if "world" in tabs:
             local, fx_last = currency == "local", None
             if local:
                 try:
-                    w_rates, fx_errors, fx_last = get_world_fx(provider)
+                    w_rates, fx_errors, fx_last = get_world_fx(provider, OFFLINE)
                     snap = snap.join(local_view(w_prices, w_rates, markets, day, horizon, w_cfg["vol_window"]))
                     if fx_errors:
                         st.warning(t("world.errors", lang, markets=", ".join(fx_errors.values())))
@@ -751,7 +785,7 @@ if "world" in tabs:
             shown = snap[ret_col]
             link_stats = None
             if mode == "link":
-                link_stats = get_world_link(provider)
+                link_stats = get_world_link(provider, OFFLINE)
                 snap = snap.join(link_snapshot(link_stats, markets, w_prices, day, window, w_cfg["stale_days"]))
 
             # ---- headline numbers
@@ -1239,7 +1273,7 @@ if "hist" in tabs:
         rows = []
         for m_name in available_models():
             r = evaluate(
-                get_probs(provider, m_name, zone),
+                get_probs(provider, m_name, zone, load_mode),
                 pipeline.prices["equity"],
                 pipeline.episodes,
                 pipeline.settings,
@@ -1491,7 +1525,7 @@ with tab_track:
         files = tuple(sorted((p.name, p.stat().st_mtime_ns) for p in records.rglob("*.json*")))
         try:
             with st.spinner(t("app.loading", lang)):
-                page = get_track_record_page(provider, lang, files, theme.name)
+                page = get_track_record_page(provider, lang, files, theme.name, load_mode)
         except Exception as exc:  # noqa: BLE001 - show the reason, keep the other tabs working
             st.error(f"{type(exc).__name__}: {exc}")
         else:

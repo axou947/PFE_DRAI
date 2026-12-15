@@ -42,6 +42,8 @@ python -m pfe_drai status                     # régime du jour
 python -m pfe_drai --lang en backtest         # métriques hors échantillon des 3 modèles
 python -m pfe_drai report --format pdf        # note de comité (md, html ou pdf)
 python -m pfe_drai pack --aum 50              # dossier de comité complet, impacts aussi en euros (docs/PACK.md)
+python -m pfe_drai --provider fred prepare    # avant une démo : télécharge, enregistre et ajuste les modèles ; l'app s'ouvre ensuite en quelques secondes (docs/FAST_START.md)
+python -m pfe_drai --provider fred app --offline  # sans réseau : dernières données enregistrées
 python -m pfe_drai --provider fred episodes   # épisodes de stress datés par la règle gelée
 python -m pfe_drai --provider fred states     # comment les états du modèle sont nommés (docs/REGIMES.md)
 python -m pfe_drai --provider fred explain --date 2020-03-16  # pourquoi ce régime, ce qui le ferait basculer (docs/EXPLAIN.md)

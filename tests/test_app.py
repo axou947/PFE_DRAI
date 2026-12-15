@@ -145,3 +145,31 @@ def test_storm_replay_tab_shows_the_published_bulletins():
     assert slider.value == "2026-11-19"  # opens on the first alarm day of the published record
     slider.set_value("2026-11-24").run()
     assert not at.exception
+
+
+def test_app_says_where_the_data_comes_from_and_opens_offline(monkeypatch, tmp_path):
+    """Fast start (docs/FAST_START.md): first start downloads and saves, the next one reuses it, offline reads it."""
+    import streamlit as st
+
+    from pfe_drai.data import snapshot as snapshots
+
+    st.cache_resource.clear()  # pipelines cached by earlier tests in this process did not go through the snapshot
+    st.cache_data.clear()
+    monkeypatch.setattr(snapshots, "NETWORK", ("synthetic",))  # simulated data standing in for a network source
+    monkeypatch.setattr(snapshots, "path", lambda settings: tmp_path / f"{snapshots.key(settings)}.pkl")
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    assert not at.exception
+    assert any(c.value.startswith("Données téléchargées le") for c in at.sidebar.caption)
+    assert any(b.label == "Retélécharger les données" for b in at.sidebar.button)
+    again = AppTest.from_file(str(APP), default_timeout=900)
+    again.run()  # the pipeline is cached in this process: still today's copy, no download
+    assert not again.exception
+    monkeypatch.setenv("PFE_DRAI_OFFLINE", "1")
+    offline = AppTest.from_file(str(APP), default_timeout=900)
+    offline.run()
+    assert not offline.exception
+    assert any(i.value.startswith("Mode hors ligne : données enregistrées le") for i in offline.sidebar.info)
+    assert not any(b.label == "Retélécharger les données" for b in offline.sidebar.button)
+    st.cache_resource.clear()  # leave no pipeline read from the temporary copy to the next tests
+    st.cache_data.clear()

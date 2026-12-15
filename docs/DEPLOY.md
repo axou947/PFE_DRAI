@@ -36,3 +36,5 @@ kept in sync to show each evening's published entries (`track_record/`).
 
 Nothing to maintain: each merge into `main`, including the nightly "Track record" commits, redeploys
 the app. To change a key, edit the secrets in *App settings > Secrets*; the app restarts by itself.
+
+Le démarrage rapide (copie du jour des données, mode `--offline`, commande `prepare`) marche aussi ici : la copie est gardée sur le disque de l'app tant qu'elle n'est pas redémarrée. Voir docs/FAST_START.md.

@@ -1000,5 +1000,12 @@
   "pack.dec.due": "Échéance",
   "pack.signature": "Validé par : ____________________   Date : ____________",
   "pack.s.method": "7. Méthode et limites",
-  "pack.footer": "Vigie · empreinte du dossier {sha}"
+  "pack.footer": "Vigie · empreinte du dossier {sha}",
+  "app.data_saved": "Données téléchargées le {when} (copie du jour : ouverture rapide).",
+  "app.data_downloaded": "Données téléchargées le {when}.",
+  "app.data_fallback": "Téléchargement impossible : affichage des dernières données enregistrées, du {when}.",
+  "app.data_offline": "Mode hors ligne : données enregistrées le {when}.",
+  "app.data_refresh": "Retélécharger les données",
+  "app.data_refresh_help": "Télécharge à nouveau les données du jour (utile après la clôture de Wall Street). Compter une à quelques minutes.",
+  "app.offline_world": "Mode hors ligne : aucune donnée des marchés mondiaux n'a encore été enregistrée sur cet ordinateur. Lancez `python -m pfe_drai --provider fred prepare` une fois avec une connexion."
 }

@@ -23,7 +23,8 @@ sahm       Sahm rule test, step 1: growth score with and without the Sahm gap on
 data       history covered by each series and where the backtest starts
 world      country equity markets: return and market stress state on a date (docs/WORLD.md)
 thesis     methods and results document built from docs/ and the records (docs/thesis/); --check compares docs and records
-app        start the Streamlit dashboard
+prepare    download today's data, save it and fit the models, so the app opens in seconds, also offline (docs/FAST_START.md)
+app        start the Streamlit dashboard (--offline: no download, last saved data)
 api        start the FastAPI server
 """
 
@@ -924,8 +925,52 @@ def cmd_thesis(args):
             print(f"{kind}: {path}")
 
 
+def cmd_prepare(args):
+    import time
+
+    from .data import snapshot as snapshots
+    from .explain import explain
+    from .learn.data import fetch as learn_fetch
+    from .outlook import outlook as regime_outlook
+    from .pipeline import Pipeline
+    from .world import fetch_fx, fetch_prices
+
+    settings = load_settings(args.config, {"data": {"provider": args.provider}} if args.provider else {})
+    provider = settings["data"]["provider"]
+    if provider not in snapshots.NETWORK:
+        print(f"Provider '{provider}' reads local data: nothing to download. Use --provider fred for real data.")
+        return
+    model = settings["models"]["default"]
+    steps = []
+    t0 = time.time()
+    # The app's US pipeline, on the same settings as the app: the saved data and the fitted models are reused there.
+    p = Pipeline(settings, snapshot="refresh")
+    _ = p.raw  # download, then save
+    steps.append(("data downloaded and saved", time.time() - t0))
+    t1 = time.time()
+    for name in (model, "gbm"):
+        p.probabilities(name)
+    state = p.state(model)
+    explain(p, model, state.date)
+    regime_outlook(p, model, state.date)
+    steps.append(("models fitted (kept in data_cache/models)", time.time() - t1))
+    t2 = time.time()
+    _, w_errors = fetch_prices(settings, provider)
+    _, fx_errors = fetch_fx(settings, provider)
+    _, _, learn_errors = learn_fetch(settings, provider)
+    steps.append(("world markets, exchange rates and Learn data saved", time.time() - t2))
+    for label, secs in steps:
+        print(f"  {label}: {secs:.0f} s")
+    for name, err in {**w_errors, **fx_errors, **learn_errors}.items():
+        print(f"  warning: {name}: {err}")
+    print(f"Ready: data of {state.date.date()}, saved {p.data_origin.get('fetched_at')} in {snapshots.path(settings).parent}")
+    print("The app now opens on this copy today; `python -m pfe_drai --provider fred app --offline` uses it without network.")
+
+
 def cmd_app(args):
     env = {**os.environ, **({"PFE_DRAI_PROVIDER": args.provider} if args.provider else {})}
+    if getattr(args, "offline", False):
+        env["PFE_DRAI_OFFLINE"] = "1"
     try:
         subprocess.run([sys.executable, "-m", "streamlit", "run", str(ROOT / "app" / "streamlit_app.py")], check=False, env=env)
     except KeyboardInterrupt:  # Ctrl+C stops the app: no traceback
@@ -974,6 +1019,7 @@ def main(argv=None):
         ("data", cmd_data),
         ("world", cmd_world),
         ("thesis", cmd_thesis),
+        ("prepare", cmd_prepare),
         ("app", cmd_app),
         ("api", cmd_api),
     ]:
@@ -986,6 +1032,8 @@ def main(argv=None):
         if name == "report":
             sp.add_argument("--format", default="md", choices=["md", "html", "pdf"])
             sp.add_argument("--out")
+        if name == "app":
+            sp.add_argument("--offline", action="store_true", help="never download: the last saved data (docs/FAST_START.md)")
         if name == "pack":
             sp.add_argument("--fund", default="balanced", help="model fund from config/funds.yaml (default: balanced)")
             sp.add_argument("--aum", type=float, help="fund assets in millions of euros: impacts then also in euros")

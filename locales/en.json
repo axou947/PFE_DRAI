@@ -1000,5 +1000,12 @@
   "pack.dec.due": "Due",
   "pack.signature": "Approved by: ____________________   Date: ____________",
   "pack.s.method": "7. Method and limits",
-  "pack.footer": "Vigie · pack fingerprint {sha}"
+  "pack.footer": "Vigie · pack fingerprint {sha}",
+  "app.data_saved": "Data downloaded on {when} (today's copy: quick start).",
+  "app.data_downloaded": "Data downloaded on {when}.",
+  "app.data_fallback": "Download failed: showing the last saved data, from {when}.",
+  "app.data_offline": "Offline mode: data saved on {when}.",
+  "app.data_refresh": "Download the data again",
+  "app.data_refresh_help": "Downloads today's data again (useful after the Wall Street close). Takes one to a few minutes.",
+  "app.offline_world": "Offline mode: no world market data has been saved on this computer yet. Run `python -m pfe_drai --provider fred prepare` once with a connection."
 }

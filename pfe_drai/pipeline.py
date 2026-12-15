@@ -15,6 +15,7 @@ import pandas as pd
 from .alerts import compute_alerts
 from .config import load_settings, resolve
 from .data import get_provider
+from .data import snapshot as snapshots
 from .display import calm_display, calm_mode
 from .features import DIMENSIONS, FEATURES, build
 from .features.market import market_frame
@@ -68,9 +69,18 @@ class State:
 
 
 class Pipeline:
-    def __init__(self, settings: dict | None = None, use_cache: bool = True):
+    def __init__(self, settings: dict | None = None, use_cache: bool = True, snapshot: str | None = None):
+        """`snapshot` (app and `prepare` only, docs/FAST_START.md): None downloads every time, as publishing must;
+        "daily" reuses today's saved download and falls back to the last one when the download fails;
+        "refresh" downloads and saves; "offline" never downloads and reads the last saved download."""
+        if snapshot not in (None, "daily", "refresh", "offline"):
+            raise ValueError(f"Unknown snapshot mode '{snapshot}': None, daily, refresh or offline")
         self.settings = settings or load_settings()
         self.use_cache = use_cache
+        self.snapshot = snapshot
+        #: Where the data came from: "download", "saved" (today's copy), "fallback" (download failed) or "offline";
+        #: with `fetched_at` for a saved copy and `error` for a failed download.
+        self.data_origin: dict = {"origin": "download"}
 
     def with_settings(self, settings: dict) -> "Pipeline":
         """A pipeline with other settings on the same data, without fetching it again.
@@ -81,6 +91,7 @@ class Pipeline:
         other = Pipeline(settings, self.use_cache)
         other.__dict__["provider"] = self.provider
         other.__dict__["raw"] = self.raw
+        other.data_origin = self.data_origin
         return other
 
     # ---- data -------------------------------------------------------------
@@ -90,12 +101,44 @@ class Pipeline:
 
     @cached_property
     def raw(self) -> dict[str, pd.Series]:
+        if self.snapshot and self.settings["data"]["provider"] in snapshots.NETWORK:
+            return self._raw_with_snapshot()
+        return self._download()
+
+    def _download(self) -> dict[str, pd.Series]:
         cfg = self.settings["data"]
         start = pd.Timestamp(cfg["start"])
         end = pd.Timestamp(cfg["end"]) if cfg.get("end") else pd.Timestamp.today().normalize()
         data = self.provider.fetch(start, end)
         self.provider.check(data)
         return data
+
+    def _raw_with_snapshot(self) -> dict[str, pd.Series]:
+        """The app's data: today's saved download when there is one, else a new download saved for next time."""
+        saved = snapshots.load(self.settings)
+        if saved is not None and (self.snapshot == "offline" or (self.snapshot == "daily" and snapshots.is_today(saved))):
+            return self._restore(saved, "offline" if self.snapshot == "offline" else "saved")
+        if self.snapshot == "offline":
+            raise snapshots.NoSnapshotError(
+                "No saved data yet for these settings: open the app once with a network, or run `prepare` (docs/FAST_START.md)."
+            )
+        try:
+            data = self._download()
+        except Exception as exc:
+            if saved is None:
+                raise
+            self.data_origin = {"error": f"{type(exc).__name__}: {exc}"[:300]}
+            return self._restore(saved, "fallback")
+        snap = snapshots.save(self.settings, data, self.provider.release_dated, self.provider.is_live)
+        self.data_origin = {"origin": "download", "fetched_at": snap.fetched_at}
+        return data
+
+    def _restore(self, saved, origin: str) -> dict[str, pd.Series]:
+        # As after a download: the provider knows which series are dated by release day and whether they are live.
+        self.provider.release_dated = set(saved.release_dated)
+        self.provider.is_live = saved.is_live
+        self.data_origin = {**self.data_origin, "origin": origin, "fetched_at": saved.fetched_at}
+        return dict(saved.raw)
 
     @cached_property
     def _built(self):
