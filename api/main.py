@@ -14,7 +14,7 @@ from pfe_drai.pipeline import Pipeline
 from pfe_drai.reporting import build_note, to_html, to_markdown, to_pdf
 from pfe_drai.scenarios import impact_table, load_funds, load_library, rank_scenarios
 from pfe_drai.scenarios.portfolio import MAX_BYTES, PortfolioError, holdings_impact, messages, parse_portfolio
-from pfe_drai.scenarios.stocks import StockDataError, stock_moves, tiingo_fetcher, with_stocks
+from pfe_drai.scenarios.stocks import StockDataError, eurusd, stock_moves, tiingo_fetcher, with_stocks
 
 app = FastAPI(title="PFE DRAI", description="Market regime detection API", version="0.1.0")
 Lang = Literal["fr", "en"]
@@ -333,7 +333,9 @@ def scenarios_portfolio(body: PortfolioIn, model: str | None = None, lang: Lang 
     assets, library = load_library(p.settings)
     try:
         portfolio = parse_portfolio(body.csv, assets)
-        moves = stock_moves(portfolio.tickers, library, tiingo_fetcher(p.settings)) if portfolio.tickers else {}
+        moves = (
+            stock_moves(portfolio.tickers, library, tiingo_fetcher(p.settings), eurusd(p.settings)) if portfolio.tickers else {}
+        )
     except (PortfolioError, StockDataError) as err:
         raise HTTPException(422, {"errors": err.errors, "messages": messages(err.errors, lang)}) from None
     library = with_stocks(library, moves) if moves else library
@@ -356,7 +358,8 @@ def scenarios_portfolio(body: PortfolioIn, model: str | None = None, lang: Lang 
             for h in portfolio.holdings
         ],
         "stocks": {
-            tk: {"prices_from": m.first_date, "beta": m.beta, "source": m.sources, "move": m.moves} for tk, m in moves.items()
+            tk: {"prices_from": m.first_date, "beta": m.beta, "source": m.sources, "move": m.moves, "move_usd": m.moves_usd}
+            for tk, m in moves.items()
         },
         "warnings": messages(portfolio.warnings, lang),
         "scenarios": [

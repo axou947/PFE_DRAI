@@ -124,6 +124,8 @@ def test_single_stock_impact_with_prices(monkeypatch):
     spy = pd.Series(100 * np.cumprod(1 + np.random.default_rng(3).normal(0.0003, 0.01, len(idx))), index=idx)
     feed = {"SPY": spy, "OLDCO": spy * 2, "NEWCO": spy.loc["2015":] * 3}
     monkeypatch.setattr(stocks, "tiingo_fetcher", lambda settings: lambda tk: feed[tk])
+    fx = pd.Series(1.0 + 0.1 * np.sin(np.arange(len(idx)) / 300), index=idx)  # US dollars per euro
+    monkeypatch.setattr(stocks, "eurusd", lambda settings: fx)
 
     at = AppTest.from_file(str(APP), default_timeout=900)
     at.run()
@@ -137,6 +139,7 @@ def test_single_stock_impact_with_prices(monkeypatch):
     assert any(h.value == "Impact of the selected scenarios on your portfolio" for h in at.subheader)
     assert any("beta-implied return" in c.value for c in at.caption)
     assert any("NEWCO" in str(df.value) for df in at.dataframe)
+    assert any("USD →" in str(df.value.to_string()) for df in at.dataframe)  # the currency effect is shown
 
 
 def test_committee_view_by_default_and_expert_mode_shows_the_knobs():

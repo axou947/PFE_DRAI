@@ -31,7 +31,7 @@ from pfe_drai.scenarios import Fund, impact_table, load_funds, load_library, ran
 from pfe_drai.scenarios.portfolio import PortfolioError, holdings_impact, parse_portfolio  # noqa: E402
 from pfe_drai.scenarios.portfolio import messages as portfolio_messages  # noqa: E402
 from pfe_drai.scenarios.portfolio import template as portfolio_template  # noqa: E402
-from pfe_drai.scenarios.stocks import StockDataError, stock_moves, tiingo_fetcher, with_stocks  # noqa: E402
+from pfe_drai.scenarios.stocks import StockDataError, eurusd, stock_moves, tiingo_fetcher, with_stocks  # noqa: E402
 from pfe_drai.theme import css, get_theme, regime_colors, style_figure  # noqa: E402
 from pfe_drai.validation import evaluate  # noqa: E402
 from pfe_drai.validation.calibration import calibration_report  # noqa: E402
@@ -1510,7 +1510,9 @@ with tab_scen:
                     if portfolio.tickers:
                         with st.spinner(t("portfolio.stocks.loading", lang)):
                             fetch = session_fetcher(tiingo_fetcher(pipeline.settings))
-                            moves = stock_moves(portfolio.tickers, scenarios, fetch)
+                            if "stock_eurusd" not in st.session_state:  # session memory only, like the prices
+                                st.session_state["stock_eurusd"] = eurusd(pipeline.settings)
+                            moves = stock_moves(portfolio.tickers, scenarios, fetch, st.session_state["stock_eurusd"])
                     fund = portfolio.fund()
                 except (PortfolioError, StockDataError) as err:
                     st.error(
@@ -1670,6 +1672,25 @@ with tab_scen:
                             }
                         ),
                         hide_index=True,
+                        width="stretch",
+                    )
+                    st.markdown(f"**{t('portfolio.stocks.fx_title', lang)}**")
+                    st.dataframe(
+                        pd.DataFrame(
+                            {
+                                by_id[sid].name[lang]: [
+                                    t(
+                                        "portfolio.stocks.fx_cell",
+                                        lang,
+                                        usd=fmt_pct(m.moves_usd[sid], lang, 1),
+                                        eur=fmt_pct(m.moves[sid], lang, 1),
+                                    )
+                                    for m in moves.values()
+                                ]
+                                for sid in chosen_ids
+                            },
+                            index=list(moves),
+                        ),
                         width="stretch",
                     )
                     st.caption(t("portfolio.stocks.help", lang))

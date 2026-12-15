@@ -97,8 +97,10 @@ Money market,cash,,5
 - Tiingo covers US listings and ADRs. A non-US stock goes through its US listing or ADR (LVMUY for
   LVMH, TTE for TotalEnergies); an unknown ticker is reported by name.
 - A stock with less than six months of prices cannot be estimated and is reported.
-- Stock returns are in US dollars, without currency conversion; with impacts shown in euros, a
-  euro investor's dollar exposure is not in the figure.
+- Converted to euros: the dollar return (actual or beta-implied) times the EUR/USD rate at the
+  window's first date over the rate at its last date (Tiingo `eurusd`, the Fed's daily DEXUSEU from
+  FRED filling any date Tiingo lacks). The currency effect for a euro-based investor is therefore in
+  the figure; the "Single stocks" table shows each return in USD and in EUR.
 - Not available in the public deployment (PFE_DRAI_PUBLIC=1): individual stock returns are raw
   market data, the same licence limit that hides the World markets tab.
 - Only the tickers go to Tiingo, never the weights. Prices are kept for the browser session in

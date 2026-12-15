@@ -383,7 +383,7 @@ def cmd_scenarios(args):
 
     from .scenarios import impact_table, load_funds, load_library, rank_scenarios
     from .scenarios.portfolio import PortfolioError, messages, parse_portfolio
-    from .scenarios.stocks import StockDataError, stock_moves, tiingo_fetcher, with_stocks
+    from .scenarios.stocks import StockDataError, eurusd, stock_moves, tiingo_fetcher, with_stocks
 
     lang = args.lang
     p = _pipeline(args)
@@ -393,7 +393,7 @@ def cmd_scenarios(args):
         try:  # read in memory; nothing is written
             portfolio = parse_portfolio(Path(args.portfolio).read_bytes(), assets)
             if portfolio.tickers:
-                moves = stock_moves(portfolio.tickers, library, tiingo_fetcher(p.settings))
+                moves = stock_moves(portfolio.tickers, library, tiingo_fetcher(p.settings), eurusd(p.settings))
                 library = with_stocks(library, moves)
         except (PortfolioError, StockDataError) as err:
             print(t("portfolio.invalid", lang), file=sys.stderr)

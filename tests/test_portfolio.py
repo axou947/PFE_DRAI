@@ -7,7 +7,16 @@ import api.main as api_main
 from pfe_drai.reporting import build_note, to_markdown
 from pfe_drai.scenarios import fund_impact, load_library
 from pfe_drai.scenarios.portfolio import PortfolioError, holdings_impact, messages, parse_portfolio, template
-from pfe_drai.scenarios.stocks import StockDataError, beta, stock_moves, tiingo_fetcher, window_return, with_stocks
+from pfe_drai.scenarios.stocks import (
+    StockDataError,
+    beta,
+    eurusd,
+    stock_moves,
+    tiingo_fetcher,
+    to_euros,
+    window_return,
+    with_stocks,
+)
 
 
 @pytest.fixture(scope="module")
@@ -202,3 +211,32 @@ def test_api_stock_portfolio_on_simulated_data_says_why(pipeline, monkeypatch):
     bad = client.post("/scenarios/portfolio", params={"lang": "en"}, json={"csv": "AAPL,stock,100\n"})
     assert bad.status_code == 422
     assert bad.json()["detail"]["messages"][0].startswith("Single stocks require market prices")
+
+
+def test_stock_moves_are_converted_to_euros(library):
+    _, scenarios = library
+    spy = _prices("1993-01-29", 0.0003, seed=5)
+    idx = pd.bdate_range("1999-01-04", "2026-10-02")
+    fx = pd.Series(np.linspace(1.0, 1.5, len(idx)), index=idx)  # the dollar weakens steadily
+    moves = stock_moves(["TWIN"], scenarios, lambda tk: spy, fx)["TWIN"]
+    gfc = next(s for s in scenarios if s.id == "gfc_2008")
+    usd = window_return(spy, gfc.start, gfc.end)
+    x0, x1 = fx.loc[: gfc.start].iloc[-1], fx.loc[: gfc.end].iloc[-1]
+    assert moves.moves_usd["gfc_2008"] == pytest.approx(usd)
+    assert moves.moves["gfc_2008"] == pytest.approx((1 + usd) * x0 / x1 - 1)
+    assert moves.moves["gfc_2008"] < moves.moves_usd["gfc_2008"]  # a weaker dollar costs a euro investor
+    assert to_euros(
+        0.10, pd.Series([1.0, 1.1], index=pd.to_datetime(["2020-01-02", "2020-06-01"])), "2020-01-02", "2020-06-01"
+    ) == pytest.approx(0.0)
+    # No rate on a window: said, not guessed.
+    with pytest.raises(StockDataError) as err:
+        stock_moves(["TWIN"], scenarios, lambda tk: spy, fx.loc["2005":])
+    assert err.value.errors[0]["code"] == "fx_missing" and "dotcom_2000" in err.value.errors[0]["scenarios"]
+
+
+def test_eurusd_needs_a_key(settings, monkeypatch):
+    for key in ("tiingo_api_key_env", "fred_api_key_env"):
+        monkeypatch.delenv(settings["data"][key], raising=False)
+    with pytest.raises(StockDataError) as err:
+        eurusd(settings)
+    assert err.value.errors[0]["code"] == "fx_failed"

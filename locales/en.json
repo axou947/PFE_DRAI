@@ -949,8 +949,8 @@
   "asset.stock": "Single stock",
   "portfolio.stock_label": "Stock {ticker}",
   "portfolio.stocks.title": "Single stocks",
-  "portfolio.stocks.help": "A stock listed before a scenario window takes its realised total return over the window (Tiingo adjusted closes, dividends reinvested). A stock listed later takes a beta-implied return: its beta to the S&P 500 (daily returns, trailing two years) times the S&P 500 return over the window. This captures the systematic component only; idiosyncratic, sector and size effects of the period are excluded. Returns are in US dollars, without currency conversion.",
-  "portfolio.stocks.loading": "Reading stock prices from Tiingo (tickers only, never the weights)…",
+  "portfolio.stocks.help": "A stock listed before a scenario window takes its realised total return over the window (Tiingo adjusted closes, dividends reinvested). A stock listed later takes a beta-implied return: its beta to the S&P 500 (daily returns, trailing two years) times the S&P 500 return over the window; this captures the systematic component only, idiosyncratic, sector and size effects of the period are excluded. Both are converted from US dollars to euros at the EUR/USD rate on the window's first and last dates, so the currency effect for a euro-based investor is included.",
+  "portfolio.stocks.loading": "Reading stock prices and EUR/USD from Tiingo (tickers only, never the weights)…",
   "portfolio.stocks.col.ticker": "Ticker",
   "portfolio.stocks.col.since": "Prices from",
   "portfolio.stocks.col.beta": "Beta to S&P 500 (2 years)",
@@ -966,5 +966,9 @@
   "portfolio.err.needs_live": "Single stocks require market prices: select the fred or tiingo data source (the simulated data set has no stocks).",
   "portfolio.err.needs_key": "Single stocks need the Tiingo key in the environment variable {env}.",
   "portfolio.read_stocks": "{n} holdings read: {k} asset classes and {s} single stocks.",
-  "portfolio.err.public_stocks": "Single stocks are not available in the public deployment: individual stock returns are market data the data licence does not allow to display publicly."
+  "portfolio.err.public_stocks": "Single stocks are not available in the public deployment: individual stock returns are market data the data licence does not allow to display publicly.",
+  "portfolio.stocks.fx_title": "Return in USD and in EUR over the selected scenarios",
+  "portfolio.stocks.fx_cell": "{usd} USD → {eur} EUR",
+  "portfolio.err.fx_missing": "No EUR/USD rate for the window of: {scenarios}.",
+  "portfolio.err.fx_failed": "The EUR/USD rate could not be read ({reason}). Try again in a moment."
 }

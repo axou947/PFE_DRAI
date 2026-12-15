@@ -6,8 +6,12 @@
   the last two years. Marked "estimated". This keeps only the market part of the move: what was
   specific to the company, its sector or its size at the time is not in it.
 
-Prices come from Tiingo (US listings and ADRs) and live in memory only: nothing is written to
-disk. Only the tickers are sent to Tiingo, never the weights.
+Both are in US dollars, then converted to euros for a euro-based investor: the EUR/USD rate at the
+same two dates turns the dollar return into a euro return, so the currency effect is in the figure.
+
+Prices come from Tiingo (US listings and ADRs), EUR/USD from Tiingo with the Fed's daily rate (FRED
+DEXUSEU) filling any date Tiingo lacks. They live in memory only: nothing is written to disk. Only
+the tickers are sent to Tiingo, never the weights.
 """
 
 import dataclasses
@@ -25,6 +29,8 @@ HISTORY_START = "1993-01-29"
 BETA_DAYS = 504  # two years of trading days
 MIN_BETA_DAYS = 120
 MAX_START_GAP = pd.Timedelta(days=7)  # a price within a week before the window start counts as listed
+FX_PAIR = "eurusd"  # US dollars per euro (Tiingo)
+FX_FRED = "DEXUSEU"  # the same rate, Fed H.10 daily (FRED), from January 1999
 
 
 @dataclass
@@ -32,8 +38,9 @@ class StockMove:
     ticker: str
     first_date: str  # first price Tiingo has
     beta: float | None  # to SPY, last two years; None with too short a history
-    moves: dict[str, float]  # scenario id -> return over the window
+    moves: dict[str, float]  # scenario id -> return over the window, in euros (in dollars without fx)
     sources: dict[str, str]  # scenario id -> "actual" or "estimated"
+    moves_usd: dict[str, float] = dataclasses.field(default_factory=dict)  # the same in dollars
 
 
 class StockDataError(ValueError):
@@ -51,6 +58,23 @@ def window_return(prices: pd.Series, start, end) -> float | None:
     return float(prices.loc[:end].iloc[-1] / before.iloc[-1] - 1)
 
 
+def rate_at(rate: pd.Series, date) -> float | None:
+    """Last rate on or before `date`, if within a week."""
+    date = pd.Timestamp(date)
+    before = rate.loc[:date].dropna()
+    if before.empty or date - before.index[-1] > MAX_START_GAP:
+        return None
+    return float(before.iloc[-1])
+
+
+def to_euros(usd_return: float, fx: pd.Series, start, end) -> float | None:
+    """A dollar return seen by a euro investor; fx = US dollars per euro. None without a rate at both dates."""
+    x0, x1 = rate_at(fx, start), rate_at(fx, end)
+    if x0 is None or x1 is None:
+        return None
+    return (1 + usd_return) * x0 / x1 - 1
+
+
 def beta(prices: pd.Series, bench: pd.Series, days: int = BETA_DAYS) -> float | None:
     returns = pd.concat([prices.pct_change(), bench.pct_change()], axis=1, join="inner").dropna().tail(days)
     if len(returns) < MIN_BETA_DAYS:
@@ -59,11 +83,18 @@ def beta(prices: pd.Series, bench: pd.Series, days: int = BETA_DAYS) -> float | 
     return float(stock.cov(market) / market.var())
 
 
-def stock_moves(tickers: list[str], scenarios: list[Scenario], fetch: Callable[[str], pd.Series]) -> dict[str, StockMove]:
+def stock_moves(
+    tickers: list[str], scenarios: list[Scenario], fetch: Callable[[str], pd.Series], fx: pd.Series | None = None
+) -> dict[str, StockMove]:
     """Each ticker's move in each scenario; raise StockDataError listing every ticker that failed.
 
     `fetch(ticker)` returns adjusted daily closes, raises LookupError for an unknown ticker.
+    `fx` (US dollars per euro): when given, every move is converted to euros.
     """
+    if fx is not None:
+        missing = [sc.id for sc in scenarios if to_euros(0.0, fx, sc.start, sc.end) is None]
+        if missing:
+            raise StockDataError([{"code": "fx_missing", "scenarios": ", ".join(missing)}])
     try:
         bench = fetch(BENCHMARK)
     except Exception as exc:
@@ -92,7 +123,11 @@ def stock_moves(tickers: list[str], scenarios: list[Scenario], fetch: Callable[[
         if len(moves) < len(scenarios):
             errors.append({"code": "short_history", "ticker": ticker, "since": str(prices.index[0].date())})
             continue
-        out[ticker] = StockMove(ticker, str(prices.index[0].date()), b, moves, sources)
+        usd = dict(moves)
+        if fx is not None:
+            by_id = {sc.id: sc for sc in scenarios}
+            moves = {sid: to_euros(r, fx, by_id[sid].start, by_id[sid].end) for sid, r in usd.items()}
+        out[ticker] = StockMove(ticker, str(prices.index[0].date()), b, moves, sources, usd)
     if errors:
         raise StockDataError(errors)
     return out
@@ -130,3 +165,30 @@ def tiingo_fetcher(settings: dict) -> Callable[[str], pd.Series]:
             raise
 
     return fetch
+
+
+def eurusd(settings: dict) -> pd.Series:
+    """US dollars per euro, daily: Tiingo first, FRED DEXUSEU for any date Tiingo lacks. Live data only."""
+    from ..data.fred import fetch_fred
+    from ..data.tiingo import fetch_tiingo_fx
+
+    end = pd.Timestamp.today().normalize()
+    parts, reasons = [], []
+    tiingo_key = os.environ.get(settings["data"]["tiingo_api_key_env"])
+    fred_key = os.environ.get(settings["data"]["fred_api_key_env"])
+    if tiingo_key:
+        try:
+            parts.append(fetch_tiingo_fx(FX_PAIR, tiingo_key, "1999-01-04", end))
+        except Exception as exc:  # FRED can still cover it
+            reasons.append(f"Tiingo {type(exc).__name__}")
+    if fred_key:
+        try:
+            parts.append(fetch_fred(FX_FRED, fred_key, "1999-01-04", end))
+        except Exception as exc:
+            reasons.append(f"FRED {type(exc).__name__}")
+    rate = pd.Series(dtype=float)
+    for part in parts:
+        rate = rate.combine_first(part.dropna())
+    if rate.empty:
+        raise StockDataError([{"code": "fx_failed", "reason": ", ".join(reasons) or "no key"}])
+    return rate.sort_index()

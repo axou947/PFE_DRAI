@@ -949,8 +949,8 @@
   "asset.stock": "Action en direct",
   "portfolio.stock_label": "Action {ticker}",
   "portfolio.stocks.title": "Actions en direct",
-  "portfolio.stocks.help": "Une action cotée avant la fenêtre d'un scénario prend son rendement total réalisé sur la fenêtre (cours ajustés Tiingo, dividendes réinvestis). Une action cotée plus tard prend un rendement implicite par le bêta : son bêta au S&P 500 (rendements quotidiens, deux dernières années) multiplié par le rendement du S&P 500 sur la fenêtre. Seule la composante systématique est prise en compte ; les effets idiosyncratiques, sectoriels et de taille de la période sont exclus. Rendements en dollars, sans conversion de change.",
-  "portfolio.stocks.loading": "Lecture des cours sur Tiingo (seulement les tickers, jamais les poids)…",
+  "portfolio.stocks.help": "Une action cotée avant la fenêtre d'un scénario prend son rendement total réalisé sur la fenêtre (cours ajustés Tiingo, dividendes réinvestis). Une action cotée plus tard prend un rendement implicite par le bêta : son bêta au S&P 500 (rendements quotidiens, deux dernières années) multiplié par le rendement du S&P 500 sur la fenêtre ; seule la composante systématique est prise en compte, les effets idiosyncratiques, sectoriels et de taille de la période sont exclus. Les deux sont convertis de dollars en euros au cours EUR/USD du premier et du dernier jour de la fenêtre : l'effet de change pour un investisseur en euros est inclus.",
+  "portfolio.stocks.loading": "Lecture des cours et de l'EUR/USD sur Tiingo (seulement les tickers, jamais les poids)…",
   "portfolio.stocks.col.ticker": "Ticker",
   "portfolio.stocks.col.since": "Cours depuis",
   "portfolio.stocks.col.beta": "Bêta au S&P 500 (2 ans)",
@@ -966,5 +966,9 @@
   "portfolio.err.needs_live": "Les actions en direct nécessitent des cours de marché : sélectionnez la source de données fred ou tiingo (le jeu de données simulé ne contient pas d'actions).",
   "portfolio.err.needs_key": "Les actions en direct demandent la clé Tiingo dans la variable d'environnement {env}.",
   "portfolio.read_stocks": "{n} positions lues : {k} classes d'actif et {s} actions en direct.",
-  "portfolio.err.public_stocks": "Les actions en direct ne sont pas disponibles dans le déploiement public : les rendements de titres individuels sont des données de marché que la licence ne permet pas d'afficher publiquement."
+  "portfolio.err.public_stocks": "Les actions en direct ne sont pas disponibles dans le déploiement public : les rendements de titres individuels sont des données de marché que la licence ne permet pas d'afficher publiquement.",
+  "portfolio.stocks.fx_title": "Rendement en USD et en EUR sur les scénarios retenus",
+  "portfolio.stocks.fx_cell": "{usd} USD → {eur} EUR",
+  "portfolio.err.fx_missing": "Pas de cours EUR/USD sur la fenêtre de : {scenarios}.",
+  "portfolio.err.fx_failed": "Le cours EUR/USD n'a pas pu être lu ({reason}). Réessayez dans un instant."
 }
