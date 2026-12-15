@@ -1,0 +1,117 @@
+{
+ "checks": [
+  {
+   "details": {
+    "expected_day": "2026-12-15",
+    "series": [
+     {
+      "age": 1,
+      "frequency": "daily",
+      "last": "2026-12-14",
+      "name": "equity",
+      "source": "regional",
+      "status": "warning",
+      "unit": "session(s) behind"
+     },
+     {
+      "age": 1,
+      "frequency": "daily",
+      "last": "2026-12-14",
+      "name": "vix",
+      "source": "regional",
+      "status": "ok",
+      "unit": "session(s) behind"
+     },
+     {
+      "age": 1,
+      "frequency": "daily",
+      "last": "2026-12-14",
+      "name": "hy_bond",
+      "source": "regional",
+      "status": "warning",
+      "unit": "session(s) behind"
+     },
+     {
+      "age": 1,
+      "frequency": "daily",
+      "last": "2026-12-14",
+      "name": "treasury",
+      "source": "regional",
+      "status": "warning",
+      "unit": "session(s) behind"
+     },
+     {
+      "age": 0,
+      "frequency": "daily",
+      "last": "2027-01-04",
+      "name": "us10y",
+      "source": "regional",
+      "status": "ok",
+      "unit": "session(s) behind"
+     },
+     {
+      "age": 2,
+      "frequency": "daily",
+      "last": "2026-12-11",
+      "name": "us2y",
+      "source": "regional",
+      "status": "warning",
+      "unit": "session(s) behind"
+     },
+     {
+      "age": 0,
+      "frequency": "monthly",
+      "last": "2026-12-15",
+      "name": "cpi",
+      "source": "regional",
+      "status": "ok",
+      "unit": "day(s) since release"
+     },
+     {
+      "age": 0,
+      "frequency": "monthly",
+      "last": "2026-12-30",
+      "name": "indpro",
+      "source": "regional",
+      "status": "ok",
+      "unit": "day(s) since release"
+     }
+    ]
+   },
+   "message": "stale: equity (last 2026-12-14, 1 session(s) behind), hy_bond (last 2026-12-14, 1 session(s) behind), treasury (last 2026-12-14, 1 session(s) behind), us2y (last 2026-12-11, 2 session(s) behind)",
+   "name": "sources.freshness",
+   "status": "warning"
+  },
+  {
+   "details": {
+    "providers": [
+     "regional"
+    ],
+    "series_source": {
+     "cpi": "regional",
+     "equity": "regional",
+     "hy_bond": "regional",
+     "indpro": "regional",
+     "treasury": "regional",
+     "us10y": "regional",
+     "us2y": "regional",
+     "vix": "regional"
+    }
+   },
+   "message": "live data from regional",
+   "name": "sources.path",
+   "status": "ok"
+  },
+  {
+   "details": {},
+   "message": "no new entry for market day 2026-12-15: the source data did not reach it (latest entry 2026-12-14)",
+   "name": "run.entry",
+   "status": "failure"
+  }
+ ],
+ "expected_day": "2026-12-15",
+ "generated_at": "2026-12-15 21:55 UTC",
+ "kind": "health",
+ "latest_day": "2026-12-14",
+ "status": "failure"
+}
