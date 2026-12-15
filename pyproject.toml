@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-app = ["streamlit>=1.40", "plotly>=5.20", "fastapi>=0.110", "uvicorn>=0.29"]
+app = ["streamlit>=1.52", "plotly>=5.20", "fastapi>=0.110", "uvicorn>=0.29"]
 yahoo = ["yfinance"]
 dev = ["pytest", "ruff", "httpx"]
 
