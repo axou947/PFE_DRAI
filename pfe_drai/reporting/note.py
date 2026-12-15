@@ -245,7 +245,12 @@ def to_html(note: dict) -> str:
         f"<p class='small'>{e(note['ai'])}</p>",
         f"<p class='small'>{e(note['sources'])}</p>",
     ]
-    style = """body{font-family:Georgia,serif;max-width:820px;margin:40px auto;padding:0 16px;color:#0b0b0b;background:#fcfcfb}
+    style = """html{background:#eceae4}body{font-family:Georgia,serif;margin:0;padding:24px 12px;color:#0b0b0b}
+.sheet{max-width:820px;margin:0 auto;background:#fff;padding:36px 48px 40px;border-radius:4px;
+box-shadow:0 2px 16px rgba(0,0,0,.08)}
+.brand{font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#2a78d6;font-weight:700;font-size:12px;
+letter-spacing:.1em;text-transform:uppercase;margin:0 0 14px}
+@media print{html{background:#fff}body{padding:0}.sheet{box-shadow:none;padding:0;max-width:none}}
 h1{font-size:26px;margin-bottom:4px}h2{font-size:18px;margin-top:28px;border-bottom:1px solid #e0dfdb;padding-bottom:4px}
 .meta{color:#52514e}.warn{background:#fff4e0;border-left:4px solid #eda100;padding:8px 12px}
 table{border-collapse:collapse;width:100%;margin:8px 0;font-family:Arial,sans-serif;font-size:14px}
@@ -253,7 +258,7 @@ th,td{border-bottom:1px solid #e0dfdb;padding:6px 8px;text-align:left}th{color:#
 .small{font-size:12px;color:#52514e}"""
     return (
         f"<!doctype html><html lang='{lang}'><head><meta charset='utf-8'><title>{e(note['title'])}</title>"
-        f"<style>{style}</style></head><body>{''.join(parts)}</body></html>"
+        f"<style>{style}</style></head><body><main class='sheet'><p class='brand'>Vigie</p>{''.join(parts)}</main></body></html>"
     )
 
 

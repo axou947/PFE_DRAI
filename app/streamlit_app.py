@@ -111,6 +111,10 @@ def get_track_record_page(provider: str, lang: str, files: tuple, theme: str) ->
     return page_html(frozen, resolve(settings["publish"]["dir"]), lang, theme)
 
 
+# No Plotly toolbar over the charts: the committee reads them, it does not edit them.
+CHART_CONFIG = {"displayModeBar": False}
+
+
 def base_layout(fig: go.Figure, height: int = 320, **kw) -> go.Figure:
     return style_figure(fig, theme, height, **kw)
 
@@ -192,8 +196,18 @@ colors = regime_colors(settings["regimes"]["colors"], theme)
 reg = lambda r: t(f"regime.{r}", lang)  # noqa: E731
 state = pipeline.state(model, as_of)
 
-st.title(t("app.title", lang))
-st.caption(f"{t('app.subtitle', lang)} · {fmt_date(state.date, lang)}")
+# Brand bar: name, promise, the date read and whether the data are real (the sidebar says it again in full).
+data_pill = (
+    f'<span class="vg-pill" style="--d:#1baf7a"><span class="dot"></span>{t("app.live_data", lang)}</span>'
+    if pipeline.provider.is_live
+    else f'<span class="vg-pill" style="--d:#eda100"><span class="dot"></span>{t("app.simulated", lang)}</span>'
+)
+st.markdown(
+    f"""<div class="vg-brand"><div class="left"><span class="mark" aria-hidden="true">V</span>
+    <div><div class="name">{t("app.title", lang)}</div><div class="tag">{t("app.subtitle", lang)}</div></div></div>
+    <div><span class="vg-pill">{t("app.as_of_pill", lang, date=fmt_date(state.date, lang))}</span>{data_pill}</div></div>""",
+    unsafe_allow_html=True,
+)
 
 # The committee's path first: today's weather, then the crash tests and the note. Expert tabs only in expert mode.
 TAB_KEYS = {
@@ -217,28 +231,30 @@ with tab_dash:
     c1, c2 = st.columns([1, 1.3])
     with c1:
         p_now = state.probabilities[state.regime]
-        exp_badge = (
-            f' <span class="chip" style="font-size:.75rem;vertical-align:middle">{t("experimental", lang)}</span>'
-            if state.regime in EXPERIMENTAL
-            else ""
+        alarm = state.alarm
+        exp_badge = f'<span class="vg-exp">{t("experimental", lang)}</span>' if state.regime in EXPERIMENTAL else ""
+        p_stress_line = t("bul.p_stress", lang, p=fmt_pct(state.probabilities["stress"], lang))
+        if state.early_warning:
+            p_stress_line += f" · {t('dash.early_short', lang, p=fmt_pct(state.early_warning['stress'], lang))}"
+        signal_head = (
+            t("dash.alarm_on", lang, date=fmt_date(pd.Timestamp(alarm["since"]), lang))
+            if alarm["on"]
+            else t("dash.alarm_off", lang)
         )
+        signal_cls, signal_head = (" on", f"● {signal_head}") if alarm["on"] else ("", f"✓ {signal_head}")
         st.markdown(
-            f"""<div class="regime-card" style="--c:{colors[state.regime]}">
-            <p class="label">{t("dash.current_regime", lang)} · {t(f"model.{model}", lang)}</p>
-            <p class="name">{WEATHER_ICON.get(state.regime, "")} {t(f"weather.{state.regime}", lang)}{exp_badge}</p>
-            <p class="label">{reg(state.regime)}</p>
+            f"""<div class="vg-card vg-today" style="--c:{colors[state.regime]}">
+            <p class="kicker">{t("dash.current_regime", lang)} · {fmt_date(state.date, lang)}</p>
+            <div class="wx"><span class="icon" aria-hidden="true">{WEATHER_ICON.get(state.regime, "")}</span>
+            <div><div class="name">{t(f"weather.{state.regime}", lang)}{exp_badge}</div>
+            <div class="reg">{t("bul.regime", lang, regime=reg(state.regime), prob=fmt_pct(p_now, lang))}</div></div></div>
             <p class="desc">{t(f"regime.{state.regime}.desc", lang)}</p>
-            <p class="label" style="margin-top:8px">{t("dash.confidence", lang)} : <b>{fmt_pct(p_now, lang)}</b></p>
-            </div>""",
+            <div class="vg-signal{signal_cls}"><div class="head">{signal_head}</div>
+            <div class="sub">{p_stress_line}</div></div></div>""",
             unsafe_allow_html=True,
         )
         if state.regime in EXPERIMENTAL:
             st.caption(t(f"experimental.{state.regime}", lang))
-        alarm = state.alarm
-        if alarm["on"]:
-            st.error(t("dash.alarm_on", lang, date=fmt_date(pd.Timestamp(alarm["since"]), lang)), icon="🚨")
-        else:
-            st.success(t("dash.alarm_off", lang))
         st.caption(
             t(
                 "dash.alarm_help",
@@ -248,8 +264,6 @@ with tab_dash:
                 days=alarm["confirm_days"],
             )
         )
-        if state.early_warning:
-            st.metric(t("dash.early_warning", lang), fmt_pct(state.early_warning["stress"], lang))
         # Opens the concept behind today's regime in both Learn tabs (docs/LEARN.md).
         learn_card = REGIME_CARD.get(state.regime, "our_regimes")
 
@@ -276,7 +290,7 @@ with tab_dash:
         )
         fig.update_xaxes(range=[0, 1.12], tickformat=".0%")
         fig.update_yaxes(autorange="reversed")
-        st.plotly_chart(base_layout(fig, 220, showlegend=False), width="stretch")
+        st.plotly_chart(base_layout(fig, 220, showlegend=False), width="stretch", config=CHART_CONFIG)
         if (state.calibration.get("calibrator") or {}).get("calibrated"):
             st.caption(t("dash.calibrated", lang))
 
@@ -329,7 +343,7 @@ with tab_dash:
             fig.update_xaxes(range=[0, 1], tickformat=".0%")
             fig.update_yaxes(autorange="reversed")
             fig = base_layout(fig, 90 + 40 * len(table), barmode="stack")
-            st.plotly_chart(fig.update_layout(legend_traceorder="normal"), width="stretch")
+            st.plotly_chart(fig.update_layout(legend_traceorder="normal"), width="stretch", config=CHART_CONFIG)
             st.caption(t("dash.states_shares", lang))
 
             # The three dimensions together: a dot every 5 days, colored by the regime the rule gives it.
@@ -369,7 +383,9 @@ with tab_dash:
             )
             axes = {"xaxis": "growth", "yaxis": "inflation", "zaxis": "stress"}
             fig.update_layout(scene={k: dict(title=t(f"dimension.{d}", lang)) for k, d in axes.items()} | {"aspectmode": "cube"})
-            st.plotly_chart(base_layout(fig, 520).update_layout(legend_itemsizing="constant"), width="stretch")
+            st.plotly_chart(
+                base_layout(fig, 520).update_layout(legend_itemsizing="constant"), width="stretch", config=CHART_CONFIG
+            )
             st.caption(t("dash.states_cube", lang))
 
     # Why this regime (pfe_drai/explain.py, docs/EXPLAIN.md): template sentences, no generated text.
@@ -405,7 +421,7 @@ with tab_dash:
     fig.update_yaxes(autorange="reversed")
     fig.update_xaxes(title=t("explain.contribution", lang))
     fig.add_vline(x=0, line_color=MUTED, line_width=1)
-    st.plotly_chart(base_layout(fig, 90 + 30 * n_rows, bargap=0.3), width="stretch")
+    st.plotly_chart(base_layout(fig, 90 + 30 * n_rows, bargap=0.3), width="stretch", config=CHART_CONFIG)
     in_scores = {f for d in dimension_inputs(pipeline.settings).values() for f in d}
     models_only = [t(f"feature.{f}", lang) for f in active_features(pipeline.settings) if f not in in_scores]
     only = t("explain.models_only", lang, names=", ".join(models_only)) if models_only else ""
@@ -471,7 +487,7 @@ with tab_dash:
             )
             fig.update_yaxes(visible=False, range=[-1, 1.4])
             fig.update_xaxes(title=t("outlook.lengths", lang), rangemode="tozero")
-            st.plotly_chart(base_layout(fig, 200, showlegend=False), width="stretch")
+            st.plotly_chart(base_layout(fig, 200, showlegend=False), width="stretch", config=CHART_CONFIG)
     with c2:
         info = view["next"][view["regime"]]
         if info["ended"]:
@@ -491,7 +507,7 @@ with tab_dash:
             )
             fig.update_xaxes(range=[0, 1.2], tickformat=".0%", title=t("outlook.next_chart", lang))
             fig.update_yaxes(autorange="reversed")
-            st.plotly_chart(base_layout(fig, 200, showlegend=False), width="stretch")
+            st.plotly_chart(base_layout(fig, 200, showlegend=False), width="stretch", config=CHART_CONFIG)
     st.caption(said["caveat"])
     with st.expander(t("outlook.all", lang)):
         rows = []
@@ -563,7 +579,7 @@ with tab_dash:
             ]
         )
     )
-    st.plotly_chart(base_layout(fig, 420, hovermode="x unified", showlegend=False), width="stretch")
+    st.plotly_chart(base_layout(fig, 420, hovermode="x unified", showlegend=False), width="stretch", config=CHART_CONFIG)
     st.markdown(
         " ".join(
             f"<span class='chip' style='border-color:{colors[r]}'><span style='color:{colors[r]}'>■</span> {reg(r)}</span>"
@@ -884,7 +900,9 @@ if "world" in tabs:
                 showlegend=False,
                 hoverlabel=dict(font_size=13),
             )
-            event = st.plotly_chart(fig, width="stretch", on_select="rerun", selection_mode="points", key="world_map")
+            event = st.plotly_chart(
+                fig, width="stretch", config=CHART_CONFIG, on_select="rerun", selection_mode="points", key="world_map"
+            )
             clicked = [p.get("location") for p in (event.selection.points if event else []) if p.get("location") in by_market]
             if clicked and clicked[0] != st.session_state.get("world_last_click"):
                 st.session_state["world_last_click"] = clicked[0]
@@ -976,7 +994,9 @@ if "world" in tabs:
                 )
                 fig.update_xaxes(type="date")
                 fig.update_layout(title=dict(text=t("world.price_chart", lang, name=names[sel], ticker=mk.ticker), font_size=14))
-                st.plotly_chart(base_layout(fig, 330, showlegend=False, hovermode="x unified"), width="stretch")
+                st.plotly_chart(
+                    base_layout(fig, 330, showlegend=False, hovermode="x unified"), width="stretch", config=CHART_CONFIG
+                )
                 if sel == "USA":
                     st.caption(t("world.us_note", lang))
             with c2:
@@ -1023,7 +1043,7 @@ if "world" in tabs:
                 fig.update_yaxes(range=[0, 1], tickformat=".0%" if mode != "link" else ".1f")
                 fig.update_xaxes(type="date", range=[day - pd.DateOffset(years=5), day])
                 fig.update_layout(title=dict(text=t("world.breadth", lang), font_size=14))
-                st.plotly_chart(base_layout(fig, 420, hovermode="x unified"), width="stretch")
+                st.plotly_chart(base_layout(fig, 420, hovermode="x unified"), width="stretch", config=CHART_CONFIG)
                 st.caption(t("world.breadth_help", lang))
                 if mode == "link":
                     st.caption(t("world.avg_corr_help", lang))
@@ -1143,7 +1163,7 @@ if "hist" in tabs:
                 hovertemplate=f"{reg(r)}: %{{y:.0%}}<extra></extra>",
             )
         fig.update_yaxes(range=[0, 1], tickformat=".0%")
-        st.plotly_chart(base_layout(fig, 320, hovermode="x unified"), width="stretch")
+        st.plotly_chart(base_layout(fig, 320, hovermode="x unified"), width="stretch", config=CHART_CONFIG)
 
         c1, c2 = st.columns([1.4, 1])
         with c1:
@@ -1195,7 +1215,7 @@ if "hist" in tabs:
             fig.update_yaxes(title=t("hist.observed", lang), range=[0, 1], tickformat=".0%")
             fig = base_layout(fig, 360)
             fig.update_layout(legend=dict(orientation="h", y=-0.32))
-            st.plotly_chart(fig, width="stretch")
+            st.plotly_chart(fig, width="stretch", config=CHART_CONFIG)
             if raw is not None and cal["n_days"]:
                 st.caption(
                     t(
@@ -1249,29 +1269,32 @@ with tab_board:
     st.subheader(t("board.title", lang))
     st.caption(f"{t('board.intro', lang)} {t('board.app_help', lang)}")
     gb = global_board.board()
-    cols = st.columns(len(gb["regions"]))
-    for col, r in zip(cols, gb["regions"], strict=True):
-        with col:
-            name = t(f"board.name.{r['region']}", lang)
-            if r["date"] is None:
-                st.metric(name, "–")
-                st.caption(t("board.none", lang))
-                continue
-            change = r.get("p_stress_change")
-            st.metric(
-                name,
-                reg(r["regime"]),
-                None if change is None else t("board.pts", lang, v=fmt_num(change * 100, lang, 1)),
-                delta_color="inverse",
-                help=f"{t('tr.lg.p', lang)} · {t('board.col.week', lang)}",
+    cards = []
+    for r in gb["regions"]:
+        name = t(f"board.name.{r['region']}", lang)
+        if r["date"] is None:
+            cards.append(
+                f'<div class="vg-card vg-region"><div class="r">{name}</div><div class="w">–</div>'
+                f'<div class="p">{t("board.none", lang)}</div></div>'
             )
-            alarm_text = t("tr.on", lang) if r.get("alarm_on") else t("tr.off", lang)
-            st.caption(
-                f"{fmt_date(r['date'], lang)} · {t('tr.lg.p', lang)} {fmt_pct(r['p_stress'], lang)} · "
-                f"{t('tr.lg.alarm', lang)} {'🚨 ' if r.get('alarm_on') else ''}{alarm_text}"
-            )
-            if r.get("late"):
-                st.warning(t("board.late", lang, region=name, date=fmt_date(r["date"], lang)))
+            continue
+        if r.get("late"):
+            st.warning(t("board.late", lang, region=name, date=fmt_date(r["date"], lang)))
+        rg, change = r["regime"], r.get("p_stress_change")
+        week = "" if change is None else f" · {t('board.pts', lang, v=fmt_num(change * 100, lang, 1))}"
+        exp = f'<span class="vg-exp">{t("experimental", lang)}</span>' if rg in EXPERIMENTAL else ""
+        alarm_html = (
+            f'<div class="a on">● {t("bul.storm_since", lang, date=fmt_date(r["alarm_since"], lang))}</div>'
+            if r.get("alarm_on") and r.get("alarm_since")
+            else f'<div class="a">{t("bul.no_alarm", lang)}</div>'
+        )
+        cards.append(
+            f'<div class="vg-card vg-region" style="--c:{colors.get(rg, MUTED)}">'
+            f'<div class="r">{name} · {fmt_date(r["date"], lang)}</div>'
+            f'<div class="w">{WEATHER_ICON.get(rg, "")} {t(f"weather.{rg}", lang)}{exp}</div>'
+            f'<div class="p">{reg(rg)} · {t("tr.lg.p", lang)} {fmt_pct(r["p_stress"], lang)}{week}</div>{alarm_html}</div>'
+        )
+    st.markdown(f'<div class="vg-regions">{"".join(cards)}</div>', unsafe_allow_html=True)
     table = []
     for r in gb["regions"]:
         if r["date"] is None:
@@ -1510,6 +1533,26 @@ with tab_scen:
         impacts = impact_table(fund, scenarios, list(ranking["id"])).set_index("id")
         by_id = {s.id: s for s in scenarios}
         ranking["name"] = ranking["id"].map(lambda i: by_id[i].name[lang])
+        # Three figures a committee reads first: the closest past crisis, and the worst and average loss of those kept.
+        kept = impacts.loc[list(ranking["id"].head(top_k)), "total"]
+        worst_id = kept.idxmin()
+
+        def _money(v):
+            return f" · {fmt_eur(v * aum, lang)}" if aum else ""
+
+        st.markdown(
+            '<div class="vg-kpis">'
+            f'<div class="vg-card vg-kpi"><div class="k">{t("scen.kpi.closest", lang)}</div>'
+            f'<div class="v" style="font-size:1.15rem">{by_id[ranking["id"].iloc[0]].name[lang]}</div>'
+            f'<div class="s">{t("scen.col.relevance", lang)} {fmt_pct(ranking["relevance"].iloc[0], lang)}</div></div>'
+            f'<div class="vg-card vg-kpi"><div class="k">{t("scen.kpi.worst", lang, n=top_k)}</div>'
+            f'<div class="v">{fmt_pct(kept.min(), lang, 1)}</div>'
+            f'<div class="s">{by_id[worst_id].name[lang]}{_money(kept.min())}</div></div>'
+            f'<div class="vg-card vg-kpi"><div class="k">{t("scen.kpi.mean", lang, n=top_k)}</div>'
+            f'<div class="v">{fmt_pct(kept.mean(), lang, 1)}</div><div class="s">{_money(kept.mean()).lstrip(" ·")}</div></div>'
+            "</div>",
+            unsafe_allow_html=True,
+        )
         st.dataframe(
             pd.DataFrame(
                 {
@@ -1556,7 +1599,7 @@ with tab_scen:
         )
         fig.update_yaxes(tickformat=".0%")
         fig.add_hline(y=0, line_color=MUTED, line_width=1)
-        st.plotly_chart(base_layout(fig, 320, showlegend=False), width="stretch")
+        st.plotly_chart(base_layout(fig, 320, showlegend=False), width="stretch", config=CHART_CONFIG)
         with st.expander(t("scen.by_asset", lang)):
             contrib = sel[assets].T
             contrib.index = [t(f"asset.{a}", lang) for a in assets]
@@ -1585,5 +1628,5 @@ with tab_scen:
         d3.download_button(
             f"{t('app.download', lang)} Markdown", markdown, f"note-{stamp}-{lang}.md", "text/markdown", width="stretch"
         )
-        with st.container(border=True):
-            st.markdown(markdown)
+        # The note as it will be printed: its own HTML page, framed like a sheet of paper.
+        components.html(to_html(note), height=820, scrolling=True)
