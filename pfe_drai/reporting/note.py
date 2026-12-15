@@ -262,20 +262,32 @@ th,td{border-bottom:1px solid #e0dfdb;padding:6px 8px;text-align:left}th{color:#
     )
 
 
+_ASCII = {
+    "−": "-",
+    "–": "-",
+    "—": "-",
+    "≤": "<=",
+    "≥": ">=",
+    "→": "->",
+    "⚠": "!",
+    "•": "-",
+    "…": "...",
+    "\u202f": " ",
+    "’": "'",
+    "‘": "'",
+    "“": '"',
+    "”": '"',
+    "€": "EUR",
+    "œ": "oe",
+    "Œ": "OE",
+}
+
+
 def _latin1(text: str) -> str:
-    return (
-        text.replace("−", "-")
-        .replace("–", "-")
-        .replace("—", "-")
-        .replace("≤", "<=")
-        .replace("→", "->")
-        .replace("⚠", "!")
-        .replace(" ", " ")
-        .replace("’", "'")
-        .replace("€", "EUR")
-        .encode("latin-1", "replace")
-        .decode("latin-1")
-    )
+    """Text for fpdf2's core fonts: common symbols spelled in ASCII, icons (emoji) left out."""
+    text = "".join(_ASCII.get(c, c) for c in text)
+    text = "".join(c for c in text if ord(c) < 0x2000)  # emoji, arrows and dingbats left after the mapping: dropped
+    return text.encode("latin-1", "replace").decode("latin-1")
 
 
 def to_pdf(note: dict) -> bytes:

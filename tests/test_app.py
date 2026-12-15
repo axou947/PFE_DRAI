@@ -122,6 +122,8 @@ def test_scenario_impacts_in_euros():
     aum.set_value(100.0).run()
     assert not at.exception
     assert any("M€" in str(df.value.to_string()) for df in at.dataframe)
+    assert any(h.value == "Dossier de comité complet" for h in at.subheader)  # the full pack, next to the note
+    assert len(at.get("download_button")) >= 5  # note PDF/HTML/Markdown + pack PDF/HTML
 
 
 def test_public_deployment_hides_raw_market_data_and_expert_mode(monkeypatch):

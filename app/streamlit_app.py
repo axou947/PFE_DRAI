@@ -28,7 +28,7 @@ from pfe_drai.publish import board as global_board  # noqa: E402
 from pfe_drai.publish import replay as storm_replay  # noqa: E402
 from pfe_drai.publish.page import EXPERIMENTAL, WEATHER_ICON, page_html  # noqa: E402
 from pfe_drai.publish.record import read_live  # noqa: E402
-from pfe_drai.reporting import build_note, to_html, to_markdown, to_pdf  # noqa: E402
+from pfe_drai.reporting import build_pack, to_html, to_markdown, to_pack_html, to_pack_pdf, to_pdf  # noqa: E402
 from pfe_drai.scenarios import Fund, impact_table, load_funds, load_library, rank_scenarios  # noqa: E402
 from pfe_drai.scenarios.portfolio import PortfolioError, holdings_impact, parse_portfolio  # noqa: E402
 from pfe_drai.scenarios.portfolio import messages as portfolio_messages  # noqa: E402
@@ -1741,11 +1741,34 @@ with tab_scen:
                 st.caption(t("portfolio.mapping", lang))
         st.caption(t("scen.indicative", lang))
 
+        # The full committee pack: the note plus contributions, live track record, other markets and decisions table.
+        st.subheader(t("pack.button", lang))
+        st.caption(t("pack.button.help", lang))
+        pack = build_pack(pipeline, lang, model, fund=fund, date=as_of, top_k=top_k, aum=aum)
+        stamp = state.date.date().isoformat()
+        p1, p2 = st.columns(2)
+        p1.download_button(
+            t("pack.download_pdf", lang),
+            to_pack_pdf(pack),
+            f"dossier-comite-{stamp}-{lang}.pdf",
+            "application/pdf",
+            type="primary",
+            width="stretch",
+            key="pack_pdf",
+        )
+        p2.download_button(
+            t("pack.download_html", lang),
+            to_pack_html(pack),
+            f"dossier-comite-{stamp}-{lang}.html",
+            "text/html",
+            width="stretch",
+            key="pack_html",
+        )
+
         st.subheader(t("scen.note", lang))
         st.caption(t("scen.note_help", lang))
-        note = build_note(pipeline, lang, model, fund=fund, date=as_of, top_k=top_k, aum=aum)
+        note = pack["note"]  # the pack is built on the note: same figures, built once
         markdown = to_markdown(note)
-        stamp = state.date.date().isoformat()
         d1, d2, d3 = st.columns(3)
         d1.download_button(
             f"{t('app.download', lang)} PDF", to_pdf(note), f"note-{stamp}-{lang}.pdf", "application/pdf", width="stretch"
