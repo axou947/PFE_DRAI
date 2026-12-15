@@ -1,7 +1,7 @@
 """Risk-committee pack: one document a risk manager attaches to the committee file (docs/PACK.md).
 
-It puts together what the app shows in separate tabs: today's weather and storm alert in plain words, the points for
-the committee, the crash tests of the chosen fund in % and in euros (with the contribution of each asset class), the
+It puts together what the app shows in separate tabs: today's regime and stress alarm, the items for
+the committee, the historical stress tests of the chosen fund in % and in euros (with the contribution of each asset class), the
 track record behind the signal, the other markets followed, method and limits, and an empty decisions table that the
 committee fills in. It reuses the committee note's data (`build_note`) rather than forking it.
 

@@ -76,7 +76,7 @@ def test_dashboard_shows_the_outlook_from_history_with_its_caveat():
     at.run()
     at.sidebar.radio[0].set_value("English").run()
     assert not at.exception
-    assert any(h.value == "Outlook from history" for h in at.subheader)
+    assert any(h.value == "Historical regime durations and transitions" for h in at.subheader)
     assert any("not a forecast and not advice" in c.value for c in at.caption)
 
 
@@ -140,7 +140,7 @@ def test_storm_replay_tab_shows_the_published_bulletins():
     at = AppTest.from_file(str(APP), default_timeout=900)
     at.run()
     assert not at.exception
-    assert any(h.value.startswith("Rejouer une vraie tempête") for h in at.subheader)
+    assert any(h.value.startswith("Rejeu d'un épisode de stress") for h in at.subheader)
     slider = next(s for s in at.select_slider if s.key == "replay_day")
     assert slider.value == "2026-11-19"  # opens on the first alarm day of the published record
     slider.set_value("2026-11-24").run()

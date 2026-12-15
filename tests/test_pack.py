@@ -57,7 +57,7 @@ def _scorecard(folder, detected=1, latency=-1.0, false_alarms=0):
 
 @pytest.fixture(scope="module")
 def records(settings, tmp_path_factory):
-    """Eight published days, the alarm from the fourth (2026-11-19), and a scorecard: one storm caught a day ahead."""
+    """Eight published days, the alarm from the fourth (2026-11-19), and a scorecard: one stress episode detected a day ahead."""
     folder = tmp_path_factory.mktemp("track_record")
     s = _settings(settings)
     days = pd.bdate_range("2026-11-16", periods=8)
@@ -98,10 +98,10 @@ def test_pack_quotes_the_published_record_as_published(pipeline, records):
     assert live["track"] == {"episodes": 1, "detected": 1, "median_latency": -1.0, "false_alarms": 0}
     assert [a for _, _, a in live["series"]] == [False] * 3 + [True] * 5
     page = to_pack_html(pack)
-    assert "8 bulletins publiés en suivi réel depuis le 16/11/2026" in page
-    assert "alerte 1 jour avant le début" in page
+    assert "8 entrées publiées en suivi réel depuis le 16/11/2026" in page
+    assert "latence médiane 1 jour avant le début" in page
     en = to_pack_html(build_pack(pipeline, "en", records_dir=records))
-    assert "1 of 1 caught, alert 1 day before the start" in en
+    assert "1 of 1 stress episode(s) detected, median latency 1 day before onset" in en
     assert "€" not in to_pack_html(pack).split("<h2>4.")[0].split("<h2>3.")[1]  # no assets given: no euros
 
 
@@ -109,7 +109,7 @@ def test_pack_says_so_when_nothing_is_published(pipeline, tmp_path):
     pack = build_pack(pipeline, "en", records_dir=tmp_path)
     assert pack["live"]["days"] == 0 and pack["live"]["track"] is None
     page = to_pack_html(pack)
-    assert "No bulletin published yet." in page and "<svg" not in page
+    assert "No entry published yet." in page and "<svg" not in page
     assert to_pack_pdf(pack)[:4] == b"%PDF"
 
 

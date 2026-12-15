@@ -3,7 +3,7 @@
 status     current regime and probabilities
 backtest   walk-forward metrics for every model
 report     committee note (md, html or pdf)
-pack       full risk-committee pack: weather, crash tests in % and euros, live track record, decisions (docs/PACK.md)
+pack       full risk-committee pack: regime and alarm, stress tests in % and euros, live track record, decisions (docs/PACK.md)
 publish    write today's track record entry (real data only) and its data-health record
 health     is the daily job healthy? record, calendar, timestamps, source freshness (live data); exit 0 ok, 1 warning, 2 failure
 notify     message when the published alarm or regime changed; --dry-run prints it, --test sends a test (docs/ALERTS.md)
