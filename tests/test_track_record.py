@@ -377,3 +377,19 @@ def test_slowdown_is_tagged_experimental_everywhere(settings, tmp_path):
     html_fr = _bulletin_section(live, {"unscored": True}, None, board, None, s, "fr")
     assert "Ciel couvert" in html_fr and html_fr.count('class="exp"') == 2  # US bulletin and the UK card
     assert "CFNAI" in html_fr
+
+
+def test_storm_replay_reads_the_published_days_around_the_storm(settings, tmp_path):
+    from pfe_drai.publish import replay
+
+    s = _settings(settings)
+    days = pd.bdate_range("2026-11-16", periods=8)
+    _publish_days(s, tmp_path, days, alarm_on=days[3:])  # alarm from 2026-11-19
+    live = read_live(tmp_path)
+    card = {"episodes": [{"start": "2026-11-20", "calls": {"v2.2 (published)": {"status": "detected", "latency_days": -1}}}]}
+    storms = replay.live_episodes(card)
+    assert storms == [{"start": "2026-11-20", "status": "detected", "latency_days": -1}]
+    win = replay.window(live, "2026-11-20", before=2, after=3)
+    assert [e["date"] for e in win] == ["2026-11-18", "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24"]
+    assert replay.first_alarm(win, "2026-11-20")["date"] == "2026-11-19"
+    assert replay.live_episodes(None) == []

@@ -25,7 +25,9 @@ from pfe_drai.outlook import outlook as regime_outlook  # noqa: E402
 from pfe_drai.outlook import sentences as outlook_sentences  # noqa: E402
 from pfe_drai.pipeline import Pipeline  # noqa: E402
 from pfe_drai.publish import board as global_board  # noqa: E402
+from pfe_drai.publish import replay as storm_replay  # noqa: E402
 from pfe_drai.publish.page import EXPERIMENTAL, WEATHER_ICON, page_html  # noqa: E402
+from pfe_drai.publish.record import read_live  # noqa: E402
 from pfe_drai.reporting import build_note, to_html, to_markdown, to_pdf  # noqa: E402
 from pfe_drai.scenarios import Fund, impact_table, load_funds, load_library, rank_scenarios  # noqa: E402
 from pfe_drai.scenarios.portfolio import PortfolioError, holdings_impact, parse_portfolio  # noqa: E402
@@ -213,6 +215,7 @@ st.markdown(
 TAB_KEYS = {
     "dash": "tab.dashboard",
     "scen": "tab.scenarios",
+    "replay": "tab.replay",
     "board": "tab.board",
     "world": "tab.world",
     "hist": "tab.history",
@@ -224,7 +227,9 @@ TAB_KEYS = {
 EXPERT_TABS = {"hist", "alerts", "learn_p"}
 shown = [k for k in TAB_KEYS if (expert or k not in EXPERT_TABS) and not (public and k == "world")]
 tabs = dict(zip(shown, st.tabs([t(TAB_KEYS[k], lang) for k in shown]), strict=True))
-tab_dash, tab_scen, tab_board, tab_track, tab_learn_b = (tabs[k] for k in ("dash", "scen", "board", "track", "learn_b"))
+tab_dash, tab_scen, tab_replay, tab_board, tab_track, tab_learn_b = (
+    tabs[k] for k in ("dash", "scen", "replay", "board", "track", "learn_b")
+)
 
 # ================================================================ DASHBOARD
 with tab_dash:
@@ -1262,6 +1267,129 @@ if "hist" in tabs:
             st.dataframe(pd.read_csv(index_path).iloc[::-1], hide_index=True, width="stretch")
         else:
             st.info(t("hist.no_track_record", lang))
+
+# ================================================================ STORM REPLAY
+with tab_replay:
+    # The proof, live: the bulletins as they were published around a real storm (publish/replay.py). Nothing is
+    # recomputed; each day is the sealed entry of that evening, with when it went out and its fingerprint.
+    st.subheader(t("rp.title", lang))
+    st.caption(t("rp.intro", lang))
+    us_live = read_live(resolve(settings["publish"]["dir"]))
+    storms = storm_replay.live_episodes(global_board.read_scorecard(settings))
+    if not storms:
+        st.info(t("rp.none", lang))
+    else:
+        storm = storms[0]
+        if len(storms) > 1:
+            pick = st.selectbox(t("rp.pick", lang), [e["start"] for e in storms], format_func=lambda d: fmt_date(d, lang))
+            storm = next(e for e in storms if e["start"] == pick)
+        days = storm_replay.window(us_live, storm["start"])
+        alarm_day = storm_replay.first_alarm(days, storm["start"])
+        lead = storm.get("latency_days")
+        k1, k2, k3 = st.columns(3)
+        k1.metric(t("rp.k.alarm", lang), fmt_date(alarm_day["date"], lang) if alarm_day else "–")
+        k2.metric(t("rp.k.storm", lang), fmt_date(storm["start"], lang))
+        k3.metric(
+            t("rp.k.lead", lang),
+            "–"
+            if lead is None
+            else t(
+                "rp.lead_before" if lead <= 0 else "rp.lead_after",
+                lang,
+                n=f"{abs(int(lead))} {t('bul.day' if abs(int(lead)) <= 1 else 'bul.days', lang)}",
+            ),
+        )
+        dates = [e["date"] for e in days]
+        default = alarm_day["date"] if alarm_day else dates[0]
+        day = st.select_slider(
+            t("rp.slider", lang), options=dates, value=default, format_func=lambda d: fmt_date(d, lang), key="replay_day"
+        )
+        e = next(x for x in days if x["date"] == day)
+        left, right = st.columns([1, 1.3])
+        with left:
+            rg = e["regime"]
+            exp = f'<span class="vg-exp">{t("experimental", lang)}</span>' if rg in EXPERIMENTAL else ""
+            on = bool(e.get("alarm_on"))
+            head = (
+                t("dash.alarm_on", lang, date=fmt_date(e["alarm_since"], lang))
+                if on and e.get("alarm_since")
+                else t("dash.alarm_off", lang)
+            )
+            stamp = storm_replay.published_local(e)
+            stamp_fmt = "%d/%m/%Y %H:%M" if lang == "fr" else "%Y-%m-%d %H:%M"
+            sealed = t("rp.sealed_btc" if e.get("ots") == "bitcoin" else "rp.sealed", lang)
+            st.markdown(
+                f"""<div class="vg-card vg-today" style="--c:{colors.get(rg, MUTED)}">
+                <p class="kicker">{t("rp.bulletin_of", lang, date=fmt_date(day, lang))}</p>
+                <div class="wx"><span class="icon" aria-hidden="true">{WEATHER_ICON.get(rg, "")}</span>
+                <div><div class="name">{t(f"weather.{rg}", lang)}{exp}</div><div class="reg">{reg(rg)}</div></div></div>
+                <div class="vg-signal{" on" if on else ""}"><div class="head">{"● " if on else "✓ "}{head}</div>
+                <div class="sub">{t("bul.p_stress", lang, p=fmt_pct(e.get("p_stress") or 0, lang))}</div></div>
+                <p class="desc" style="font-size:.82rem">{
+                    t("rp.published", lang, at=stamp.strftime(stamp_fmt) if stamp is not None else "–")
+                } · {sealed}<br><code>sha256 {e["sha256"][:16]}…</code></p></div>""",
+                unsafe_allow_html=True,
+            )
+            if on and rg != "stress":
+                st.caption(t("rp.regime_vs_alarm", lang, weather=t(f"weather.{rg}", lang)))
+            if day < storm["start"] and on:
+                st.success(t("rp.ahead", lang, date=fmt_date(storm["start"], lang)))
+                # US open of the storm's first day, in Paris time (15:30): was this bulletin out before it?
+                open_paris = pd.Timestamp(f"{storm['start']} 09:30", tz="America/New_York").tz_convert("Europe/Paris")
+                if stamp is not None and stamp < open_paris:
+                    st.caption(t("rp.before_open", lang, at=stamp.strftime(stamp_fmt), open=open_paris.strftime(stamp_fmt)))
+        with right:
+            fig = go.Figure()
+            xs = pd.to_datetime(dates)
+            fig.add_trace(
+                go.Scatter(
+                    x=xs,
+                    y=[x.get("p_stress") for x in days],
+                    name=t("tr.lg.p", lang),
+                    mode="lines+markers",
+                    line=dict(color=colors["stress"], width=3),
+                    hovertemplate="%{x|%d/%m}: %{y:.0%}<extra></extra>",
+                )
+            )
+            if pipeline.provider.is_live and zone == "us":
+                eq = pipeline.prices["equity"]
+                dd = (eq / eq.rolling(252, min_periods=1).max() - 1).reindex(xs, method="ffill")
+                fig.add_trace(
+                    go.Scatter(
+                        x=xs,
+                        y=dd,
+                        name=t("rp.drawdown", lang),
+                        mode="lines",
+                        line=dict(color=MUTED, width=2, dash="dot"),
+                        hovertemplate="%{x|%d/%m}: %{y:.1%}<extra></extra>",
+                    )
+                )
+            for x in days:
+                if x.get("alarm_on"):
+                    d0 = pd.Timestamp(x["date"])
+                    fig.add_vrect(
+                        x0=d0 - pd.Timedelta(hours=12),
+                        x1=d0 + pd.Timedelta(hours=12),
+                        fillcolor="#d6453d",
+                        opacity=0.10,
+                        line_width=0,
+                    )
+            fig.add_vline(x=pd.Timestamp(storm["start"]), line_color=colors["stress"], line_dash="dash")
+            fig.add_annotation(
+                xanchor="left",
+                x=pd.Timestamp(storm["start"]),
+                y=1.02,
+                yref="paper",
+                text=t("rp.storm_mark", lang),
+                showarrow=False,
+                font=dict(size=12),
+            )
+            fig.add_vline(x=pd.Timestamp(day), line_color=TEXT, line_width=1)
+            fig.update_yaxes(tickformat=".0%")
+            fig.update_xaxes(tickformat="%d/%m" if lang == "fr" else "%b %d", dtick=86400000 * 7)
+            st.plotly_chart(base_layout(fig, 340), width="stretch", config=CHART_CONFIG)
+            st.caption(t("rp.chart_help", lang))
+        st.caption(t("rp.honest", lang))
 
 # ================================================================ GLOBAL BOARD
 with tab_board:

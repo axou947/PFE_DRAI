@@ -104,6 +104,16 @@ or the recorded backtest; nothing is recomputed. When the page is built without 
 the live figures come from the challenger scorecard the daily job wrote. Slowdown carries an
 "experimental" tag wherever it is shown (docs/SLOWDOWN_V23.md). A sticky menu links each section.
 
+## Storm replay (app)
+
+The app's "Rejouer la tempête" tab replays a live stress episode from the published entries only
+(`pfe_drai/publish/replay.py`): a day slider over the bulletins around the episode start, each shown as
+published that evening (weather, alarm, calibrated P(stress), publication time in Paris time, sha256 and
+whether it is anchored in Bitcoin), a P(stress) chart with the alarm days and the storm start, and the
+S&P 500 fall from its one-year high when the app runs on live data. Episodes and the alert lead come from
+the challenger scorecard the daily job writes; nothing is recomputed. It says when a bulletin went out
+before the US open of the storm's first day, and that one live storm is a first sign, not statistical proof.
+
 ## Making it public (GitHub Pages)
 
 The repository is public, so the files are already readable on GitHub, but GitHub shows HTML as

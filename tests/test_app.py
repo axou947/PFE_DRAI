@@ -107,11 +107,11 @@ def test_committee_view_by_default_and_expert_mode_shows_the_knobs():
     assert not at.exception
     assert any('class="vg-brand"' in m.value and "Vigie" in m.value for m in at.markdown)
     assert [s.label for s in at.sidebar.slider] == []  # no alarm-threshold knob for committee users
-    assert len(at.tabs) == 6
+    assert len(at.tabs) == 7
     at.session_state["expert_mode"] = True
     at.run()
     assert not at.exception
-    assert len(at.tabs) == 9
+    assert len(at.tabs) == 10
     assert any(s.label.startswith("Seuil") for s in at.sidebar.slider)
 
 
@@ -130,5 +130,16 @@ def test_public_deployment_hides_raw_market_data_and_expert_mode(monkeypatch):
     at.run()
     assert not at.exception
     labels = [tab.label for tab in at.tabs]
-    assert "Marchés mondiaux" not in labels and len(labels) == 5
+    assert "Marchés mondiaux" not in labels and len(labels) == 6
     assert not any(tg.label == "Mode expert" for tg in at.sidebar.toggle)
+
+
+def test_storm_replay_tab_shows_the_published_bulletins():
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    assert not at.exception
+    assert any(h.value.startswith("Rejouer une vraie tempête") for h in at.subheader)
+    slider = next(s for s in at.select_slider if s.key == "replay_day")
+    assert slider.value == "2026-11-19"  # opens on the first alarm day of the published record
+    slider.set_value("2026-11-24").run()
+    assert not at.exception
