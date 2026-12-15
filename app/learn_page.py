@@ -4,6 +4,7 @@
 only the depth of the text and of the charts changes with the level.
 """
 
+import os
 import re
 from dataclasses import dataclass
 
@@ -46,10 +47,14 @@ class Context:
 
 
 # ---------------------------------------------------------------- data
+# `python -m pfe_drai app --offline`: the last Learn data kept on disk, never a download (docs/FAST_START.md).
+OFFLINE = os.environ.get("PFE_DRAI_OFFLINE", "").strip().lower() in ("1", "true", "yes")
+
+
 @st.cache_data(show_spinner=False, ttl=3600)
 def learn_data(provider: str):
     settings = load_settings()
-    data, live, errors = fetch(settings, provider)
+    data, live, errors = fetch(settings, provider, OFFLINE)
     return data, compute_all(load_indicators(settings), data), live, errors
 
 

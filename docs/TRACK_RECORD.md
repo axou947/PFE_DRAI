@@ -95,14 +95,26 @@ untouched. On simulated data (`python -m pfe_drai track-record --out preview`) t
 
 ## Today's bulletin (top of the page)
 
-The page opens on a plain-language bulletin for risk committees, branded **Vigie**: today's US regime as
-weather (Expansion = fair weather, Overheating = heatwave, Slowdown = overcast, Stress = storm), the storm
-alert, the one-week change, a short list of points for the committee (process items, never buy or sell
-advice), the other published regions, and four proof figures (live storms caught and delay, live false
-alarms, backtest detection, bulletins sealed). Every figure is read from the published entries, the board
+The page opens on a bulletin for risk committees, branded **Vigie**: today's US regime, labelled with its
+weather name (Expansion = Beau temps, Overheating = Canicule, Slowdown = Ciel couvert, Stress = Tempête) next to
+the regime name and probability, the stress alarm, the one-week change in P(stress), a short list of items for the
+committee (process items, never buy or sell advice), the other published regions, and four performance figures
+(live stress episodes detected and median latency, live false alarms, out-of-sample detection, entries
+timestamped). Wording is technical (since 2026-12-15): only the brand and the four weather names are kept from the
+presentation's plain-language register. Every figure is read from the published entries, the board
 or the recorded backtest; nothing is recomputed. When the page is built without market data (app preview),
 the live figures come from the challenger scorecard the daily job wrote. Slowdown carries an
 "experimental" tag wherever it is shown (docs/SLOWDOWN_V23.md). A sticky menu links each section.
+
+## Stress episode replay (app)
+
+The app's "Épisode de stress" tab replays a live stress episode from the published entries only
+(`pfe_drai/publish/replay.py`): a day slider over the bulletins around the episode start, each shown as
+published that evening (weather, alarm, calibrated P(stress), publication time in Paris time, sha256 and
+whether it is anchored in Bitcoin), a P(stress) chart with the alarm days and the episode onset, and the
+S&P 500 fall from its one-year high when the app runs on live data. Episodes and the alarm latency come from
+the challenger scorecard the daily job writes; nothing is recomputed. It says when a bulletin went out
+before the NYSE open of the episode's first session, and that one live episode supports no statistical inference.
 
 ## Making it public (GitHub Pages)
 

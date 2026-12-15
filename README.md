@@ -30,7 +30,7 @@ puis le résultat est mis en cache dans `data_cache/`.
 | **Historique** | latence de détection par épisode, fausses alertes par an, fiabilité de la probabilité de stress (courbe de calibration, Brier, ECE, avant et après calibration), comparaison des modèles, track record publié |
 | **Track record** | la page publique du track record : chaque jour publié (régime, probabilité de stress, alarme, empreinte SHA-256, horodatage Bitcoin), chaque épisode de stress et son délai de détection, chaque alarme, fausses alarmes comprises ; le backtest 2009-2026 à part, clairement séparé du réel (docs/TRACK_RECORD.md) |
 | **Alertes** | changement de régime, alarme de stress, alerte précoce à 1 semaine, mouvements brusques ; filtres par type et période |
-| **Scénarios et comité** | scénarios de stress historiques classés selon le régime actuel, impact sur un fonds type (pondérations modifiables) ou sur votre propre portefeuille (CSV collé ou déposé, lu en mémoire seulement, jamais enregistré : docs/PORTFOLIO.md), contribution par position, note de comité des risques en PDF / HTML / Markdown |
+| **Scénarios et comité** | scénarios de stress historiques classés selon le régime actuel, impact sur un fonds type (pondérations modifiables) ou sur votre propre portefeuille (CSV collé ou déposé, lu en mémoire seulement, jamais enregistré : docs/PORTFOLIO.md), contribution par position, note de comité des risques en PDF / HTML / Markdown, et dossier de comité complet en PDF / HTML (docs/PACK.md) |
 
 Dans la barre latérale : langue FR/EN, source de données, modèle, date d'analyse (pour revoir
 n'importe quel jour passé) et seuil d'alarme (score du détecteur).
@@ -41,6 +41,9 @@ n'importe quel jour passé) et seuil d'alarme (score du détecteur).
 python -m pfe_drai status                     # régime du jour
 python -m pfe_drai --lang en backtest         # métriques hors échantillon des 3 modèles
 python -m pfe_drai report --format pdf        # note de comité (md, html ou pdf)
+python -m pfe_drai pack --aum 50              # dossier de comité complet, impacts aussi en euros (docs/PACK.md)
+python -m pfe_drai --provider fred prepare    # avant une démo : télécharge, enregistre et ajuste les modèles ; l'app s'ouvre ensuite en quelques secondes (docs/FAST_START.md)
+python -m pfe_drai --provider fred app --offline  # sans réseau : dernières données enregistrées
 python -m pfe_drai --provider fred episodes   # épisodes de stress datés par la règle gelée
 python -m pfe_drai --provider fred states     # comment les états du modèle sont nommés (docs/REGIMES.md)
 python -m pfe_drai --provider fred explain --date 2020-03-16  # pourquoi ce régime, ce qui le ferait basculer (docs/EXPLAIN.md)
@@ -151,7 +154,7 @@ pfe_drai/
   models/      kmeans, jump, gbm, onset, combined, calibrateur de P(stress) (interface commune + registre)
   validation/  walk-forward, datation des épisodes, latence, fausses alertes, calibration
   scenarios/   bibliothèque de stress, sélection selon le régime, impact sur un fonds ou votre portefeuille
-  reporting/   note de comité FR/EN (Markdown, HTML, PDF)
+  reporting/   note et dossier de comité FR/EN (Markdown, HTML, PDF)
   thesis/      rapport méthode et résultats FR/EN assemblé depuis docs/thesis/ et les enregistrements
   publish/     publication quotidienne horodatée, page publique du track record
   alerts.py    règles d'alerte

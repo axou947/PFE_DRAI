@@ -65,17 +65,25 @@ def _period(settings: dict) -> tuple[pd.Timestamp, pd.Timestamp]:
     return pd.Timestamp(settings["learn"]["start"]), end
 
 
-def fetch(settings: dict, provider: str | None = None) -> tuple[dict[str, pd.Series], bool, dict[str, str]]:
+def fetch(
+    settings: dict, provider: str | None = None, offline: bool = False
+) -> tuple[dict[str, pd.Series], bool, dict[str, str]]:
     """({FRED id: series}, is_live, {FRED id: error}).
 
     synthetic simulates everything. Any other provider reads FRED (the macro source of the real model),
     which needs FRED_API_KEY; without it the page falls back to simulated data and says so.
+    `offline` (app without network, docs/FAST_START.md): the newest day kept on disk, never a download.
     """
     provider = provider or settings["data"]["provider"]
     start, end = _period(settings)
     ids = list(series_catalog(settings))
     if provider == "synthetic":
         return simulate(ids, start, end, settings["data"]["seed"]), False, {}
+    if offline:
+        kept = sorted((resolve(settings["data"]["cache_dir"]) / "learn").glob("fred-*.pkl"))
+        if kept:
+            return pd.read_pickle(kept[-1])
+        return simulate(ids, start, end, settings["data"]["seed"]), False, {"FRED": "offline: no saved Learn download yet"}
     key = os.environ.get(settings["data"]["fred_api_key_env"])
     if not key:
         error = f"Set {settings['data']['fred_api_key_env']} to read the Learn data from FRED"
