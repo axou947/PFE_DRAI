@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import api.main as api_main
-from pfe_drai.reporting import build_note, to_markdown
+from pfe_drai.reporting import build_note, build_pack, to_markdown
 from pfe_drai.scenarios import fund_impact, load_library
 from pfe_drai.scenarios.portfolio import PortfolioError, holdings_impact, messages, parse_portfolio, template
 from pfe_drai.scenarios.stocks import (
@@ -179,7 +179,7 @@ def test_actual_move_when_listed_and_beta_estimate_otherwise(library):
     assert messages(err.value.errors, "en")[0].startswith("Tiingo does not know the ticker NOPE")
 
 
-def test_stock_impact_flows_into_tables_and_note(pipeline, library):
+def test_stock_impact_flows_into_tables_note_and_pack(pipeline, library, tmp_path):
     assets, scenarios = library
     spy = _prices("1993-01-29", 0.0003, seed=2)
     p = parse_portfolio("holding,asset_class,ticker,weight\nIndex twin,stock,TWIN,40\nBund,gov_bonds,,60\n", assets)
@@ -191,6 +191,11 @@ def test_stock_impact_flows_into_tables_and_note(pipeline, library):
     assert holdings_impact(p, augmented, ["gfc_2008"])["gfc_2008"].sum() == pytest.approx(total)
     note = build_note(pipeline, "en", "kmeans", fund=p.fund(), scenarios=augmented)
     assert any(a["name"] == "Stock TWIN" for a in note["impact_assets"])
+    pack = build_pack(pipeline, "en", "kmeans", fund=p.fund(), scenarios=augmented, records_dir=tmp_path)
+    assert pack["note"]["impact_assets"] == note["impact_assets"]
+    rows = {r["asset"]: r["cells"] for r in pack["contrib"]}
+    assert "Stock TWIN" in rows  # the stock's own contribution, next to the classes, adding up to the total
+    assert [sum(c) for c in zip(*rows.values(), strict=True)] == pytest.approx(pack["totals"])
 
 
 def test_stocks_need_live_data_and_a_key(settings, monkeypatch):

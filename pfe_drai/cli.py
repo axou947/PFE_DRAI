@@ -3,6 +3,7 @@
 status     current regime and probabilities
 backtest   walk-forward metrics for every model
 report     committee note (md, html or pdf)
+pack       full risk-committee pack: regime and alarm, stress tests in % and euros, live track record, decisions (docs/PACK.md)
 publish    write today's track record entry (real data only) and its data-health record
 health     is the daily job healthy? record, calendar, timestamps, source freshness (live data); exit 0 ok, 1 warning, 2 failure
 notify     message when the published alarm or regime changed; --dry-run prints it, --test sends a test (docs/ALERTS.md)
@@ -22,7 +23,8 @@ sahm       Sahm rule test, step 1: growth score with and without the Sahm gap on
 data       history covered by each series and where the backtest starts
 world      country equity markets: return and market stress state on a date (docs/WORLD.md)
 thesis     methods and results document built from docs/ and the records (docs/thesis/); --check compares docs and records
-app        start the Streamlit dashboard
+prepare    download today's data, save it and fit the models, so the app opens in seconds, also offline (docs/FAST_START.md)
+app        start the Streamlit dashboard (--offline: no download, last saved data)
 api        start the FastAPI server
 """
 
@@ -166,6 +168,26 @@ def cmd_report(args):
         out.write_bytes(to_pdf(note))
     else:
         out.write_text(to_markdown(note) if args.format == "md" else to_html(note), encoding="utf-8")
+    print(out)
+
+
+def cmd_pack(args):
+    from .reporting import build_pack, to_pack_html, to_pack_pdf
+    from .scenarios import load_funds
+
+    p = _pipeline(args)
+    funds = {f.id: f for f in load_funds(p.settings)}
+    if args.fund not in funds:
+        sys.exit(f"Unknown fund '{args.fund}'. Available: {', '.join(funds)}")
+    if args.aum is not None and args.aum <= 0:
+        sys.exit("--aum is the fund's assets in millions of euros: a positive number")
+    aum = None if args.aum is None else args.aum * 1e6
+    pack = build_pack(p, args.lang, args.model, fund=funds[args.fund], aum=aum)
+    out = Path(args.out or f"dossier-comite-{args.lang}.{args.format}")
+    if args.format == "pdf":
+        out.write_bytes(to_pack_pdf(pack))
+    else:
+        out.write_text(to_pack_html(pack), encoding="utf-8")
     print(out)
 
 
@@ -915,8 +937,52 @@ def cmd_thesis(args):
             print(f"{kind}: {path}")
 
 
+def cmd_prepare(args):
+    import time
+
+    from .data import snapshot as snapshots
+    from .explain import explain
+    from .learn.data import fetch as learn_fetch
+    from .outlook import outlook as regime_outlook
+    from .pipeline import Pipeline
+    from .world import fetch_fx, fetch_prices
+
+    settings = load_settings(args.config, {"data": {"provider": args.provider}} if args.provider else {})
+    provider = settings["data"]["provider"]
+    if provider not in snapshots.NETWORK:
+        print(f"Provider '{provider}' reads local data: nothing to download. Use --provider fred for real data.")
+        return
+    model = settings["models"]["default"]
+    steps = []
+    t0 = time.time()
+    # The app's US pipeline, on the same settings as the app: the saved data and the fitted models are reused there.
+    p = Pipeline(settings, snapshot="refresh")
+    _ = p.raw  # download, then save
+    steps.append(("data downloaded and saved", time.time() - t0))
+    t1 = time.time()
+    for name in (model, "gbm"):
+        p.probabilities(name)
+    state = p.state(model)
+    explain(p, model, state.date)
+    regime_outlook(p, model, state.date)
+    steps.append(("models fitted (kept in data_cache/models)", time.time() - t1))
+    t2 = time.time()
+    _, w_errors = fetch_prices(settings, provider)
+    _, fx_errors = fetch_fx(settings, provider)
+    _, _, learn_errors = learn_fetch(settings, provider)
+    steps.append(("world markets, exchange rates and Learn data saved", time.time() - t2))
+    for label, secs in steps:
+        print(f"  {label}: {secs:.0f} s")
+    for name, err in {**w_errors, **fx_errors, **learn_errors}.items():
+        print(f"  warning: {name}: {err}")
+    print(f"Ready: data of {state.date.date()}, saved {p.data_origin.get('fetched_at')} in {snapshots.path(settings).parent}")
+    print("The app now opens on this copy today; `python -m pfe_drai --provider fred app --offline` uses it without network.")
+
+
 def cmd_app(args):
     env = {**os.environ, **({"PFE_DRAI_PROVIDER": args.provider} if args.provider else {})}
+    if getattr(args, "offline", False):
+        env["PFE_DRAI_OFFLINE"] = "1"
     try:
         subprocess.run([sys.executable, "-m", "streamlit", "run", str(ROOT / "app" / "streamlit_app.py")], check=False, env=env)
     except KeyboardInterrupt:  # Ctrl+C stops the app: no traceback
@@ -945,6 +1011,7 @@ def main(argv=None):
         ("status", cmd_status),
         ("backtest", cmd_backtest),
         ("report", cmd_report),
+        ("pack", cmd_pack),
         ("publish", cmd_publish),
         ("health", cmd_health),
         ("notify", cmd_notify),
@@ -964,6 +1031,7 @@ def main(argv=None):
         ("data", cmd_data),
         ("world", cmd_world),
         ("thesis", cmd_thesis),
+        ("prepare", cmd_prepare),
         ("app", cmd_app),
         ("api", cmd_api),
     ]:
@@ -975,6 +1043,13 @@ def main(argv=None):
             sp.add_argument("--portfolio", help="your own weights as CSV (docs/PORTFOLIO.md); read in memory, never stored")
         if name == "report":
             sp.add_argument("--format", default="md", choices=["md", "html", "pdf"])
+            sp.add_argument("--out")
+        if name == "app":
+            sp.add_argument("--offline", action="store_true", help="never download: the last saved data (docs/FAST_START.md)")
+        if name == "pack":
+            sp.add_argument("--fund", default="balanced", help="model fund from config/funds.yaml (default: balanced)")
+            sp.add_argument("--aum", type=float, help="fund assets in millions of euros: impacts then also in euros")
+            sp.add_argument("--format", default="pdf", choices=["pdf", "html"])
             sp.add_argument("--out")
         if name == "health":
             sp.add_argument("--json", action="store_true", help="the report as JSON")

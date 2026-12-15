@@ -25,8 +25,10 @@ from pfe_drai.outlook import outlook as regime_outlook  # noqa: E402
 from pfe_drai.outlook import sentences as outlook_sentences  # noqa: E402
 from pfe_drai.pipeline import Pipeline  # noqa: E402
 from pfe_drai.publish import board as global_board  # noqa: E402
+from pfe_drai.publish import replay as storm_replay  # noqa: E402
 from pfe_drai.publish.page import EXPERIMENTAL, WEATHER_ICON, page_html  # noqa: E402
-from pfe_drai.reporting import build_note, to_html, to_markdown, to_pdf  # noqa: E402
+from pfe_drai.publish.record import read_live  # noqa: E402
+from pfe_drai.reporting import build_pack, to_html, to_markdown, to_pack_html, to_pack_pdf, to_pdf  # noqa: E402
 from pfe_drai.scenarios import Fund, impact_table, load_funds, load_library, rank_scenarios  # noqa: E402
 from pfe_drai.scenarios.portfolio import PortfolioError, holdings_impact, parse_portfolio  # noqa: E402
 from pfe_drai.scenarios.portfolio import messages as portfolio_messages  # noqa: E402
@@ -57,58 +59,70 @@ st.set_page_config(page_title="Vigie", page_icon="⛅", layout="wide")
 
 
 # ---------------------------------------------------------------- data & cache
+# `python -m pfe_drai app --offline`: never download, read the last saved data (docs/FAST_START.md).
+OFFLINE = os.environ.get("PFE_DRAI_OFFLINE", "").strip().lower() in ("1", "true", "yes")
+
+
 @st.cache_resource(show_spinner=False)
-def get_pipeline(provider: str, zone: str = "us") -> Pipeline:
-    return Pipeline(load_settings(overrides={"data": {"provider": provider}}, region=zone))
+def get_pipeline(provider: str, zone: str = "us", mode: str = "daily") -> Pipeline:
+    """The data of the day: downloaded once a day and saved, so later starts open in seconds (docs/FAST_START.md)."""
+    return Pipeline(load_settings(overrides={"data": {"provider": provider}}, region=zone), snapshot=mode)
+
+
+def data_mode() -> str:
+    if OFFLINE:
+        return "offline"
+    return "refresh" if st.session_state.get("refresh_data") else "daily"
 
 
 @st.cache_data(show_spinner=False)
-def get_probs(provider: str, model: str, zone: str = "us") -> pd.DataFrame:
-    return get_pipeline(provider, zone).probabilities(model)
+def get_probs(provider: str, model: str, zone: str = "us", mode: str = "daily") -> pd.DataFrame:
+    return get_pipeline(provider, zone, mode).probabilities(model)
 
 
 @st.cache_data(show_spinner=False)
-def get_explanation(provider: str, model: str, zone: str, date: str, threshold: float) -> dict:
+def get_explanation(provider: str, model: str, zone: str, date: str, threshold: float, mode: str = "daily") -> dict:
     # `threshold` is part of the key: the sidebar slider changes the alarm the explanation reads.
-    return explain(get_pipeline(provider, zone), model, date)
+    return explain(get_pipeline(provider, zone, mode), model, date)
 
 
 @st.cache_data(show_spinner=False)
-def get_outlook(provider: str, model: str, zone: str, date: str) -> dict:
-    return regime_outlook(get_pipeline(provider, zone), model, date)
+def get_outlook(provider: str, model: str, zone: str, date: str, mode: str = "daily") -> dict:
+    return regime_outlook(get_pipeline(provider, zone, mode), model, date)
 
 
 @st.cache_data(show_spinner=False, ttl=3600)
-def get_world(provider: str):
+def get_world(provider: str, offline: bool = False):
     settings = load_settings()
-    prices, errors = fetch_prices(settings, provider)
+    prices, errors = fetch_prices(settings, provider, offline)
     return prices, indicators(prices, settings), errors
 
 
 @st.cache_data(show_spinner=False, ttl=3600)
-def get_world_fx(provider: str):
+def get_world_fx(provider: str, offline: bool = False):
     """Local per USD on the ETFs' trading days, the load errors, and the latest published rate."""
     settings = load_settings()
-    prices = get_world(provider)[0]
-    fx, errors = fetch_fx(settings, provider)
+    prices = get_world(provider, offline)[0]
+    fx, errors = fetch_fx(settings, provider, offline)
     rates = fx_rates(fx, load_markets(settings), prices.index, settings["world"]["fx_fill_days"])
     last = max((c.last_valid_index() for _, c in fx.items() if c.notna().any()), default=None)
     return rates, errors, last
 
 
 @st.cache_data(show_spinner=False, ttl=3600)
-def get_world_link(provider: str):
-    prices, ind, _ = get_world(provider)
+def get_world_link(provider: str, offline: bool = False):
+    prices, ind, _ = get_world(provider, offline)
     return link_to_us(prices, ind, load_settings())
 
 
 @st.cache_data(show_spinner=False)
-def get_track_record_page(provider: str, lang: str, files: tuple, theme: str) -> str:
+def get_track_record_page(provider: str, lang: str, files: tuple, theme: str, mode: str = "daily") -> str:
     """The public track-record page (docs/TRACK_RECORD.md), rebuilt when a file of track_record/ changes.
 
     Built on the configured settings, not on the sidebar threshold: the record is frozen.
     """
-    frozen = get_pipeline(provider).with_settings(load_settings(overrides={"data": {"provider": provider}}))  # US record
+    us_settings = load_settings(overrides={"data": {"provider": provider}})
+    frozen = get_pipeline(provider, "us", mode).with_settings(us_settings)  # the US record
     return page_html(frozen, resolve(settings["publish"]["dir"]), lang, theme)
 
 
@@ -163,11 +177,13 @@ model = (
     else settings["models"]["default"]
 )
 
+load_mode = data_mode()
 try:
-    pipeline = get_pipeline(provider, zone)
     with st.spinner(t("app.loading", lang)):
-        probs = get_probs(provider, model, zone)
-        early_probs = get_probs(provider, "gbm", zone)
+        pipeline = get_pipeline(provider, zone, load_mode)
+        probs = get_probs(provider, model, zone, load_mode)
+        early_probs = get_probs(provider, "gbm", zone, load_mode)
+    st.session_state.pop("refresh_data", None)  # downloaded and saved: later reruns read today's copy
 except Exception as exc:  # noqa: BLE001 - show the reason instead of a stack trace
     st.error(f"{type(exc).__name__}: {exc}")
     st.stop()
@@ -188,6 +204,23 @@ if pipeline.provider.is_live:
     st.sidebar.success(t("app.live_data", lang))
 else:
     st.sidebar.warning(t("app.synthetic_warning", lang))
+origin = pipeline.data_origin
+if origin.get("fetched_at"):  # a network source: say when the data was downloaded (docs/FAST_START.md)
+    stamp_at = pd.Timestamp(origin["fetched_at"])
+    when = stamp_at.strftime("%d/%m/%Y %H:%M") if lang == "fr" else stamp_at.strftime("%Y-%m-%d %H:%M")
+    if origin["origin"] == "fallback":
+        st.sidebar.warning(t("app.data_fallback", lang, when=when))
+        if expert:
+            st.sidebar.caption(origin.get("error", ""))
+    elif origin["origin"] == "offline":
+        st.sidebar.info(t("app.data_offline", lang, when=when))
+    else:
+        st.sidebar.caption(t("app.data_saved" if origin["origin"] == "saved" else "app.data_downloaded", lang, when=when))
+    if not OFFLINE and st.sidebar.button(t("app.data_refresh", lang), help=t("app.data_refresh_help", lang)):
+        st.session_state["refresh_data"] = True
+        get_pipeline.clear()
+        st.cache_data.clear()
+        st.rerun()
 with st.sidebar.expander(t("app.methodology", lang)):
     st.write(t("method.text", lang))
 st.sidebar.caption(t("disclaimer", lang))
@@ -214,6 +247,7 @@ st.markdown(
 TAB_KEYS = {
     "dash": "tab.dashboard",
     "scen": "tab.scenarios",
+    "replay": "tab.replay",
     "board": "tab.board",
     "world": "tab.world",
     "hist": "tab.history",
@@ -225,7 +259,9 @@ TAB_KEYS = {
 EXPERT_TABS = {"hist", "alerts", "learn_p"}
 shown = [k for k in TAB_KEYS if (expert or k not in EXPERT_TABS) and not (public and k == "world")]
 tabs = dict(zip(shown, st.tabs([t(TAB_KEYS[k], lang) for k in shown]), strict=True))
-tab_dash, tab_scen, tab_board, tab_track, tab_learn_b = (tabs[k] for k in ("dash", "scen", "board", "track", "learn_b"))
+tab_dash, tab_scen, tab_replay, tab_board, tab_track, tab_learn_b = (
+    tabs[k] for k in ("dash", "scen", "replay", "board", "track", "learn_b")
+)
 
 # ================================================================ DASHBOARD
 with tab_dash:
@@ -390,7 +426,7 @@ with tab_dash:
             st.caption(t("dash.states_cube", lang))
 
     # Why this regime (pfe_drai/explain.py, docs/EXPLAIN.md): template sentences, no generated text.
-    explanation = get_explanation(provider, model, zone, as_of.date().isoformat(), threshold)
+    explanation = get_explanation(provider, model, zone, as_of.date().isoformat(), threshold, load_mode)
     why = sentences(explanation, lang)
     st.subheader(t("explain.title", lang))
     st.markdown(why["rule"] + (f" {why['model']}" if why["model"] else ""))
@@ -458,7 +494,7 @@ with tab_dash:
             st.markdown(f"- {line}")
 
     # Outlook from history (pfe_drai/outlook.py, docs/OUTLOOK.md): base rates of the displayed path, never a forecast.
-    view = get_outlook(provider, model, zone, as_of.date().isoformat())
+    view = get_outlook(provider, model, zone, as_of.date().isoformat(), load_mode)
     said = outlook_sentences(view, lang)
     st.subheader(t("outlook.title", lang))
     st.markdown(f"**{said['so_far']}**")
@@ -658,9 +694,12 @@ if "world" in tabs:
         markets = load_markets(settings)
         by_market = {m.id: m for m in markets}
         try:
-            w_prices, w_ind, w_errors = get_world(provider)
+            w_prices, w_ind, w_errors = get_world(provider, OFFLINE)
         except Exception as exc:  # noqa: BLE001 - show the reason, keep the other tabs working
             st.error(f"{type(exc).__name__}: {exc}")
+            w_prices = None
+        if w_prices is not None and w_prices.empty:  # offline before any world download was saved
+            st.info(t("app.offline_world", lang))
             w_prices = None
 
         if w_prices is not None:
@@ -736,7 +775,7 @@ if "world" in tabs:
             local, fx_last = currency == "local", None
             if local:
                 try:
-                    w_rates, fx_errors, fx_last = get_world_fx(provider)
+                    w_rates, fx_errors, fx_last = get_world_fx(provider, OFFLINE)
                     snap = snap.join(local_view(w_prices, w_rates, markets, day, horizon, w_cfg["vol_window"]))
                     if fx_errors:
                         st.warning(t("world.errors", lang, markets=", ".join(fx_errors.values())))
@@ -747,7 +786,7 @@ if "world" in tabs:
             shown = snap[ret_col]
             link_stats = None
             if mode == "link":
-                link_stats = get_world_link(provider)
+                link_stats = get_world_link(provider, OFFLINE)
                 snap = snap.join(link_snapshot(link_stats, markets, w_prices, day, window, w_cfg["stale_days"]))
 
             # ---- headline numbers
@@ -1235,7 +1274,7 @@ if "hist" in tabs:
         rows = []
         for m_name in available_models():
             r = evaluate(
-                get_probs(provider, m_name, zone),
+                get_probs(provider, m_name, zone, load_mode),
                 pipeline.prices["equity"],
                 pipeline.episodes,
                 pipeline.settings,
@@ -1263,6 +1302,129 @@ if "hist" in tabs:
             st.dataframe(pd.read_csv(index_path).iloc[::-1], hide_index=True, width="stretch")
         else:
             st.info(t("hist.no_track_record", lang))
+
+# ================================================================ STORM REPLAY
+with tab_replay:
+    # The proof, live: the bulletins as they were published around a real storm (publish/replay.py). Nothing is
+    # recomputed; each day is the sealed entry of that evening, with when it went out and its fingerprint.
+    st.subheader(t("rp.title", lang))
+    st.caption(t("rp.intro", lang))
+    us_live = read_live(resolve(settings["publish"]["dir"]))
+    storms = storm_replay.live_episodes(global_board.read_scorecard(settings))
+    if not storms:
+        st.info(t("rp.none", lang))
+    else:
+        storm = storms[0]
+        if len(storms) > 1:
+            pick = st.selectbox(t("rp.pick", lang), [e["start"] for e in storms], format_func=lambda d: fmt_date(d, lang))
+            storm = next(e for e in storms if e["start"] == pick)
+        days = storm_replay.window(us_live, storm["start"])
+        alarm_day = storm_replay.first_alarm(days, storm["start"])
+        lead = storm.get("latency_days")
+        k1, k2, k3 = st.columns(3)
+        k1.metric(t("rp.k.alarm", lang), fmt_date(alarm_day["date"], lang) if alarm_day else "–")
+        k2.metric(t("rp.k.storm", lang), fmt_date(storm["start"], lang))
+        k3.metric(
+            t("rp.k.lead", lang),
+            "–"
+            if lead is None
+            else t(
+                "rp.lead_before" if lead <= 0 else "rp.lead_after",
+                lang,
+                n=f"{abs(int(lead))} {t('bul.day' if abs(int(lead)) <= 1 else 'bul.days', lang)}",
+            ),
+        )
+        dates = [e["date"] for e in days]
+        default = alarm_day["date"] if alarm_day else dates[0]
+        day = st.select_slider(
+            t("rp.slider", lang), options=dates, value=default, format_func=lambda d: fmt_date(d, lang), key="replay_day"
+        )
+        e = next(x for x in days if x["date"] == day)
+        left, right = st.columns([1, 1.3])
+        with left:
+            rg = e["regime"]
+            exp = f'<span class="vg-exp">{t("experimental", lang)}</span>' if rg in EXPERIMENTAL else ""
+            on = bool(e.get("alarm_on"))
+            head = (
+                t("dash.alarm_on", lang, date=fmt_date(e["alarm_since"], lang))
+                if on and e.get("alarm_since")
+                else t("dash.alarm_off", lang)
+            )
+            stamp = storm_replay.published_local(e)
+            stamp_fmt = "%d/%m/%Y %H:%M" if lang == "fr" else "%Y-%m-%d %H:%M"
+            sealed = t("rp.sealed_btc" if e.get("ots") == "bitcoin" else "rp.sealed", lang)
+            st.markdown(
+                f"""<div class="vg-card vg-today" style="--c:{colors.get(rg, MUTED)}">
+                <p class="kicker">{t("rp.bulletin_of", lang, date=fmt_date(day, lang))}</p>
+                <div class="wx"><span class="icon" aria-hidden="true">{WEATHER_ICON.get(rg, "")}</span>
+                <div><div class="name">{t(f"weather.{rg}", lang)}{exp}</div><div class="reg">{reg(rg)}</div></div></div>
+                <div class="vg-signal{" on" if on else ""}"><div class="head">{"● " if on else "✓ "}{head}</div>
+                <div class="sub">{t("bul.p_stress", lang, p=fmt_pct(e.get("p_stress") or 0, lang))}</div></div>
+                <p class="desc" style="font-size:.82rem">{
+                    t("rp.published", lang, at=stamp.strftime(stamp_fmt) if stamp is not None else "–")
+                } · {sealed}<br><code>sha256 {e["sha256"][:16]}…</code></p></div>""",
+                unsafe_allow_html=True,
+            )
+            if on and rg != "stress":
+                st.caption(t("rp.regime_vs_alarm", lang, weather=t(f"weather.{rg}", lang)))
+            if day < storm["start"] and on:
+                st.success(t("rp.ahead", lang, date=fmt_date(storm["start"], lang)))
+                # US open of the storm's first day, in Paris time (15:30): was this bulletin out before it?
+                open_paris = pd.Timestamp(f"{storm['start']} 09:30", tz="America/New_York").tz_convert("Europe/Paris")
+                if stamp is not None and stamp < open_paris:
+                    st.caption(t("rp.before_open", lang, at=stamp.strftime(stamp_fmt), open=open_paris.strftime(stamp_fmt)))
+        with right:
+            fig = go.Figure()
+            xs = pd.to_datetime(dates)
+            fig.add_trace(
+                go.Scatter(
+                    x=xs,
+                    y=[x.get("p_stress") for x in days],
+                    name=t("tr.lg.p", lang),
+                    mode="lines+markers",
+                    line=dict(color=colors["stress"], width=3),
+                    hovertemplate="%{x|%d/%m}: %{y:.0%}<extra></extra>",
+                )
+            )
+            if pipeline.provider.is_live and zone == "us":
+                eq = pipeline.prices["equity"]
+                dd = (eq / eq.rolling(252, min_periods=1).max() - 1).reindex(xs, method="ffill")
+                fig.add_trace(
+                    go.Scatter(
+                        x=xs,
+                        y=dd,
+                        name=t("rp.drawdown", lang),
+                        mode="lines",
+                        line=dict(color=MUTED, width=2, dash="dot"),
+                        hovertemplate="%{x|%d/%m}: %{y:.1%}<extra></extra>",
+                    )
+                )
+            for x in days:
+                if x.get("alarm_on"):
+                    d0 = pd.Timestamp(x["date"])
+                    fig.add_vrect(
+                        x0=d0 - pd.Timedelta(hours=12),
+                        x1=d0 + pd.Timedelta(hours=12),
+                        fillcolor="#d6453d",
+                        opacity=0.10,
+                        line_width=0,
+                    )
+            fig.add_vline(x=pd.Timestamp(storm["start"]), line_color=colors["stress"], line_dash="dash")
+            fig.add_annotation(
+                xanchor="left",
+                x=pd.Timestamp(storm["start"]),
+                y=1.02,
+                yref="paper",
+                text=t("rp.storm_mark", lang),
+                showarrow=False,
+                font=dict(size=12),
+            )
+            fig.add_vline(x=pd.Timestamp(day), line_color=TEXT, line_width=1)
+            fig.update_yaxes(tickformat=".0%")
+            fig.update_xaxes(tickformat="%d/%m" if lang == "fr" else "%b %d", dtick=86400000 * 7)
+            st.plotly_chart(base_layout(fig, 340), width="stretch", config=CHART_CONFIG)
+            st.caption(t("rp.chart_help", lang))
+        st.caption(t("rp.honest", lang))
 
 # ================================================================ GLOBAL BOARD
 with tab_board:
@@ -1364,7 +1526,7 @@ with tab_track:
         files = tuple(sorted((p.name, p.stat().st_mtime_ns) for p in records.rglob("*.json*")))
         try:
             with st.spinner(t("app.loading", lang)):
-                page = get_track_record_page(provider, lang, files, theme.name)
+                page = get_track_record_page(provider, lang, files, theme.name, load_mode)
         except Exception as exc:  # noqa: BLE001 - show the reason, keep the other tabs working
             st.error(f"{type(exc).__name__}: {exc}")
         else:
@@ -1696,11 +1858,34 @@ with tab_scen:
                     st.caption(t("portfolio.stocks.help", lang))
         st.caption(t("scen.indicative", lang))
 
+        # The full committee pack: the note plus contributions, live track record, other markets and decisions table.
+        st.subheader(t("pack.button", lang))
+        st.caption(t("pack.button.help", lang))
+        pack = build_pack(pipeline, lang, model, fund=fund, date=as_of, top_k=top_k, aum=aum, scenarios=scenarios)
+        stamp = state.date.date().isoformat()
+        p1, p2 = st.columns(2)
+        p1.download_button(
+            t("pack.download_pdf", lang),
+            to_pack_pdf(pack),
+            f"dossier-comite-{stamp}-{lang}.pdf",
+            "application/pdf",
+            type="primary",
+            width="stretch",
+            key="pack_pdf",
+        )
+        p2.download_button(
+            t("pack.download_html", lang),
+            to_pack_html(pack),
+            f"dossier-comite-{stamp}-{lang}.html",
+            "text/html",
+            width="stretch",
+            key="pack_html",
+        )
+
         st.subheader(t("scen.note", lang))
         st.caption(t("scen.note_help", lang))
-        note = build_note(pipeline, lang, model, fund=fund, date=as_of, top_k=top_k, scenarios=scenarios, aum=aum)
+        note = pack["note"]  # the pack is built on the note: same figures, built once
         markdown = to_markdown(note)
-        stamp = state.date.date().isoformat()
         d1, d2, d3 = st.columns(3)
         d1.download_button(
             f"{t('app.download', lang)} PDF", to_pdf(note), f"note-{stamp}-{lang}.pdf", "application/pdf", width="stretch"

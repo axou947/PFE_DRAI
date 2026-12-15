@@ -72,7 +72,7 @@ def _period(settings: dict) -> tuple[pd.Timestamp, pd.Timestamp]:
     return pd.Timestamp(cfg["start"]), end
 
 
-def fetch_prices(settings: dict, provider: str | None = None) -> tuple[pd.DataFrame, dict[str, str]]:
+def fetch_prices(settings: dict, provider: str | None = None, offline: bool = False) -> tuple[pd.DataFrame, dict[str, str]]:
     """Daily closes, one column per market id, and {market id: error} for markets that failed.
 
     Sources follow data.provider: synthetic simulates; fred and tiingo read Tiingo (FRED has no
@@ -84,7 +84,7 @@ def fetch_prices(settings: dict, provider: str | None = None) -> tuple[pd.DataFr
     if provider == "synthetic":
         return simulate_markets(markets, start, end, settings["data"]["seed"]), {}
     if provider in ("fred", "tiingo"):
-        return _cached(settings, "tiingo", end, lambda: _fetch_tiingo(settings, markets, start, end))
+        return _cached(settings, "tiingo", end, lambda: _fetch_tiingo(settings, markets, start, end), offline)
     if provider == "yahoo":
         return _fetch_yahoo(markets, start, end)
     if provider == "csv":
@@ -92,10 +92,18 @@ def fetch_prices(settings: dict, provider: str | None = None) -> tuple[pd.DataFr
     raise ValueError(f"No world market prices for provider '{provider}'")
 
 
-def _cached(settings, source, end, fetch):
-    """Keep one download per source and day on disk: about 20 Tiingo calls a day, not one per app start."""
+def _cached(settings, source, end, fetch, offline=False):
+    """Keep one download per source and day on disk: about 20 Tiingo calls a day, not one per app start.
+
+    `offline` (app without network, docs/FAST_START.md): the newest day kept, never a download.
+    """
     folder = resolve(settings["data"]["cache_dir"]) / "world"
     path = folder / f"{source}-{end.date()}.pkl"
+    if offline:
+        kept = sorted(folder.glob(f"{source}-*.pkl"))
+        if not kept:
+            return pd.DataFrame(), {"all": f"offline: no saved {source} download yet"}
+        return pd.read_pickle(kept[-1])
     if path.exists():
         return pd.read_pickle(path)
     prices, errors = fetch()
@@ -198,7 +206,7 @@ def _fx_series(markets: list[Market]) -> dict[str, str]:
     return {m.fx["series"]: m.fx.get("quote", "per_usd") for m in markets if m.fx and "series" in m.fx}
 
 
-def fetch_fx(settings: dict, provider: str | None = None) -> tuple[pd.DataFrame, dict[str, str]]:
+def fetch_fx(settings: dict, provider: str | None = None, offline: bool = False) -> tuple[pd.DataFrame, dict[str, str]]:
     """Daily exchange rates as local currency per USD, one column per market id, and {market id: error}.
 
     The rates are the Fed's H.10 noon buying rates in New York (FRED), published weekly: the latest
@@ -211,7 +219,7 @@ def fetch_fx(settings: dict, provider: str | None = None) -> tuple[pd.DataFrame,
     if provider == "synthetic":
         return simulate_fx(markets, start, end, settings["data"]["seed"]), {}
     if provider in ("fred", "tiingo"):
-        return _cached(settings, "fx", end, lambda: _fetch_fred_fx(settings, markets, start, end))
+        return _cached(settings, "fx", end, lambda: _fetch_fred_fx(settings, markets, start, end), offline)
     if provider == "csv":
         return _fetch_csv_fx(settings, markets, start, end)
     err = f"no exchange rates for provider '{provider}'"
