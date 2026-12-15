@@ -67,7 +67,8 @@ def test_global_board_tab_reads_the_published_record():
     at.run()
     assert not at.exception
     assert {"Vue mondiale", "Tableau des challengers"} <= {h.value for h in at.subheader}
-    assert any(m.label == "États-Unis" for m in at.metric)
+    cards = next(m.value for m in at.markdown if 'class="vg-regions"' in m.value)  # one weather card per region
+    assert "États-Unis" in cards and "vg-region" in cards
 
 
 def test_dashboard_shows_the_outlook_from_history_with_its_caveat():
@@ -104,7 +105,7 @@ def test_committee_view_by_default_and_expert_mode_shows_the_knobs():
     at = AppTest.from_file(str(APP), default_timeout=900)
     at.run()
     assert not at.exception
-    assert at.title[0].value == "Vigie"
+    assert any('class="vg-brand"' in m.value and "Vigie" in m.value for m in at.markdown)
     assert [s.label for s in at.sidebar.slider] == []  # no alarm-threshold knob for committee users
     assert len(at.tabs) == 6
     at.session_state["expert_mode"] = True

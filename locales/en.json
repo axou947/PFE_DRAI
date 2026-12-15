@@ -480,8 +480,8 @@
   "alerts.preview": "Message for the latest published day",
   "alerts.preview.none": "Nothing would be sent for the latest published day (no change of alarm or regime).",
   "notify.unsubscribe": "You receive this because your address is on the alert list of this project. To stop receiving it, ask the project owner to remove it.",
-  "tab.learn_beginner": "📘 Learn · Beginner",
-  "tab.learn_pro": "🎓 Learn · Pro",
+  "tab.learn_beginner": "Learn",
+  "tab.learn_pro": "Learn · Pro",
   "learn.understand": "📘 Understand this regime",
   "learn.understand_toast": "The concept behind today's regime is open in both Learn tabs.",
   "learn.us_only": "The Learn pages cover the US economy only for now. Switch the region to United States in the sidebar.",
@@ -939,5 +939,11 @@
   "scen.col.impact_eur": "Impact in euros",
   "note.aum": "assets {aum}",
   "bul.day": "day",
-  "bul.days": "days"
+  "bul.days": "days",
+  "app.simulated": "Simulated data",
+  "app.as_of_pill": "As of {date}",
+  "dash.early_short": "in 1 week: {p}",
+  "scen.kpi.closest": "Closest past crisis",
+  "scen.kpi.worst": "Worst impact across the {n} scenarios kept",
+  "scen.kpi.mean": "Average impact across the {n} scenarios kept"
 }
