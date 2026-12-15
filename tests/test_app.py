@@ -67,7 +67,8 @@ def test_global_board_tab_reads_the_published_record():
     at.run()
     assert not at.exception
     assert {"Vue mondiale", "Tableau des challengers"} <= {h.value for h in at.subheader}
-    assert any(m.label == "États-Unis" for m in at.metric)
+    cards = next(m.value for m in at.markdown if 'class="vg-regions"' in m.value)  # one weather card per region
+    assert "États-Unis" in cards and "vg-region" in cards
 
 
 def test_dashboard_shows_the_outlook_from_history_with_its_caveat():
@@ -108,7 +109,7 @@ def test_single_stock_on_simulated_data_says_it_needs_real_prices():
         "holding,asset_class,ticker,weight\nApple,stock,AAPL,20\nWorld,equity_world,,80\n"
     ).run()
     assert not at.exception
-    assert any("Single stocks need real prices" in e.value for e in at.error)
+    assert any("Single stocks require market prices" in e.value for e in at.error)
     assert any("Apple" in str(df.value) for df in at.dataframe)  # the holdings read are still shown
 
 
@@ -134,5 +135,50 @@ def test_single_stock_impact_with_prices(monkeypatch):
     assert not at.exception
     assert not at.error
     assert any(h.value == "Impact of the selected scenarios on your portfolio" for h in at.subheader)
-    assert any("estimated from beta" in c.value for c in at.caption)
+    assert any("beta-implied return" in c.value for c in at.caption)
     assert any("NEWCO" in str(df.value) for df in at.dataframe)
+
+
+def test_committee_view_by_default_and_expert_mode_shows_the_knobs():
+    """Default: published settings, the committee's tabs; expert mode: data source, model, threshold, every tab."""
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    assert not at.exception
+    assert any('class="vg-brand"' in m.value and "Vigie" in m.value for m in at.markdown)
+    assert [s.label for s in at.sidebar.slider] == []  # no alarm-threshold knob for committee users
+    assert len(at.tabs) == 6
+    at.session_state["expert_mode"] = True
+    at.run()
+    assert not at.exception
+    assert len(at.tabs) == 9
+    assert any(s.label.startswith("Seuil") for s in at.sidebar.slider)
+
+
+def test_scenario_impacts_in_euros():
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    aum = next(n for n in at.number_input if n.label.startswith("Encours"))
+    aum.set_value(100.0).run()
+    assert not at.exception
+    assert any("M€" in str(df.value.to_string()) for df in at.dataframe)
+
+
+def test_public_deployment_hides_raw_market_data_and_expert_mode(monkeypatch):
+    monkeypatch.setenv("PFE_DRAI_PUBLIC", "1")
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    assert not at.exception
+    labels = [tab.label for tab in at.tabs]
+    assert "Marchés mondiaux" not in labels and len(labels) == 5
+    assert not any(tg.label == "Mode expert" for tg in at.sidebar.toggle)
+
+
+def test_public_deployment_refuses_single_stocks(monkeypatch):
+    monkeypatch.setenv("PFE_DRAI_PUBLIC", "1")
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    at.sidebar.radio[0].set_value("English").run()
+    next(c for c in at.segmented_control if c.key == "portfolio_source").set_value("own").run()
+    next(a for a in at.text_area if a.key == "portfolio_text").input("Apple,stock,AAPL,20\nWorld,equity_world,,80\n").run()
+    assert not at.exception
+    assert any("not available in the public deployment" in e.value for e in at.error)

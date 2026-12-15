@@ -30,6 +30,19 @@ def fmt_pct(value: float, lang: str = DEFAULT, digits: int = 0) -> str:
     return f"{text.replace('.', ',')} %" if lang == "fr" else f"{text}%"
 
 
+def fmt_eur(value: float, lang: str = DEFAULT) -> str:
+    """An amount in euros, rounded for a committee: -3,2 M€ / -450 k€ (fr), -€3.2m / -€450k (en)."""
+    sign = "-" if value < 0 else ""
+    v = abs(value)
+    if v >= 1e6:
+        num, unit = f"{v / 1e6:.1f}", ("M€", "m")
+    else:
+        num, unit = f"{v / 1e3:.0f}", ("k€", "k")
+    if lang == "fr":
+        return f"{sign}{num.replace('.', ',')} {unit[0]}"
+    return f"{sign}€{num}{unit[1]}"
+
+
 def fmt_num(value: float, lang: str = DEFAULT, digits: int = 2) -> str:
     text = f"{value:+.{digits}f}"
     return text.replace(".", ",") if lang == "fr" else text

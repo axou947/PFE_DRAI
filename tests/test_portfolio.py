@@ -201,4 +201,4 @@ def test_api_stock_portfolio_on_simulated_data_says_why(pipeline, monkeypatch):
     client = TestClient(api_main.app)
     bad = client.post("/scenarios/portfolio", params={"lang": "en"}, json={"csv": "AAPL,stock,100\n"})
     assert bad.status_code == 422
-    assert bad.json()["detail"]["messages"][0].startswith("Single stocks need real prices")
+    assert bad.json()["detail"]["messages"][0].startswith("Single stocks require market prices")

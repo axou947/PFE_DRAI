@@ -88,6 +88,52 @@ def css(theme: Theme) -> str:
     .regime-card .name{{font-size:1.7rem;font-weight:700;margin:2px 0}}
     .regime-card .desc{{color:{theme.muted};margin:0}}
     .chip{{display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid {theme.border};font-size:0.8rem;margin-right:6px}}
+    /* Vigie look: brand bar, weather card, region cards, KPI tiles; Streamlit metrics and tabs restyled to match. */
+    .block-container{{padding-top:3.4rem}}
+    .vg-brand{{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 6px}}
+    .vg-brand .left{{display:flex;align-items:center;gap:12px}}
+    .vg-brand .mark{{width:42px;height:42px;border-radius:11px;background:{theme.accent};color:#fff;display:grid;
+    place-items:center;font-weight:800;font-size:1.35rem}}
+    .vg-brand .name{{font-size:1.75rem;font-weight:800;line-height:1.05;letter-spacing:-.01em}}
+    .vg-brand .tag{{color:{theme.muted};font-size:.92rem}}
+    .vg-pill{{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:.82rem;
+    border:1px solid {theme.border};background:{theme.surface};color:{theme.text};margin-left:6px;white-space:nowrap}}
+    .vg-pill .dot{{width:8px;height:8px;border-radius:50%;background:var(--d)}}
+    .vg-card{{background:{theme.surface};border:1px solid {theme.border};border-radius:14px;padding:18px 20px}}
+    .vg-today{{border-left:6px solid var(--c);margin-bottom:12px}}
+    .vg-today .kicker{{color:{theme.muted};font-size:.85rem;margin:0}}
+    .vg-today .wx{{display:flex;align-items:center;gap:14px;margin:10px 0 2px}}
+    .vg-today .icon{{font-size:3rem;line-height:1}}
+    .vg-today .name{{font-size:2rem;font-weight:800;line-height:1.1}}
+    .vg-today .reg{{color:{theme.muted};font-size:.9rem}}
+    .vg-today .desc{{color:{theme.muted};margin:8px 0 0}}
+    .vg-exp{{display:inline-block;font-size:.68rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+    padding:2px 8px;border-radius:999px;background:rgba(237,161,0,.18);color:{theme.text};margin-left:8px;vertical-align:middle}}
+    .vg-signal{{margin-top:14px;padding:11px 13px;border-radius:10px;background:rgba(27,175,122,.12)}}
+    .vg-signal.on{{background:rgba(214,69,61,.13)}}
+    .vg-signal .head{{font-weight:700}}
+    .vg-signal.on .head{{color:#d6453d}}
+    .vg-signal .sub{{font-size:.85rem;color:{theme.muted};margin-top:2px}}
+    .vg-regions{{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:6px 0 14px}}
+    .vg-region{{border-left:5px solid var(--c);padding:14px 16px}}
+    .vg-region .r{{font-size:.82rem;color:{theme.muted}}}
+    .vg-region .w{{font-size:1.2rem;font-weight:750;margin:3px 0}}
+    .vg-region .p{{font-size:.84rem;color:{theme.muted}}}
+    .vg-region .a{{font-size:.82rem;margin-top:4px;color:{theme.muted}}}
+    .vg-region .a.on{{color:#d6453d;font-weight:650}}
+    .vg-kpis{{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:4px 0 10px}}
+    .vg-kpi{{padding:13px 16px}}
+    .vg-kpi .k{{color:{theme.muted};font-size:.82rem}}
+    .vg-kpi .v{{font-size:1.6rem;font-weight:750;margin:2px 0;font-variant-numeric:tabular-nums}}
+    .vg-kpi .s{{color:{theme.muted};font-size:.8rem}}
+    [data-testid="stMetric"]{{background:{theme.surface};border:1px solid {theme.border};border-radius:12px;padding:12px 16px}}
+    /* Long values and labels wrap instead of ending in "…" (regime names, indicator names). */
+    [data-testid="stMetricValue"]{{font-size:1.9rem}}
+    [data-testid="stMetricValue"] div,[data-testid="stMetricLabel"] div,[data-testid="stMetricLabel"] p{{white-space:normal;
+    overflow:visible;text-overflow:clip}}
+    [data-baseweb="tab-list"]{{gap:4px}}
+    [data-baseweb="tab"] p{{font-weight:600;font-size:.95rem}}
+    h2,h3{{letter-spacing:-.01em}}
     """
     if theme is not DARK:
         return f"<style>{own}</style>"
@@ -125,6 +171,9 @@ def css(theme: Theme) -> str:
     [data-testid="stExpander"],[data-testid="stExpander"] details{{background:transparent;border-color:{t.border}}}
     [data-testid="stExpander"] summary:hover{{background:{t.surface}}}
     [data-testid="stAlert"]{{background:{t.surface};border:1px solid {t.border}}}
+    [data-testid="stAlertContainer"]{{background:{t.surface} !important}}
+    /* Metric deltas keep Streamlit's light pill: its text must keep the pill's own green or red. */
+    .stApp [data-testid="stMetricDelta"] p,.stApp [data-testid="stMetricDelta"] [data-testid="stMarkdownContainer"]{{color:inherit !important}}
     [data-testid="stAlert"] *{{color:{t.text}}}
     .stButton button,.stDownloadButton button,[data-testid^="stBaseButton-secondary"]{{background:{t.surface};color:{t.text};border-color:{t.border}}}
     .stButton button:hover,.stDownloadButton button:hover{{border-color:{t.accent};color:{t.accent}}}

@@ -1,0 +1,206 @@
+{
+  "alarm": {
+    "confirm_days": 3,
+    "on": false,
+    "score": 0.0042,
+    "since": null,
+    "threshold": 0.5
+  },
+  "calibration": {
+    "base_rate": 0.1341,
+    "brier": 0.0986,
+    "brier_skill": 0.1505,
+    "calibrator": {
+      "calibrated": true,
+      "event_days": 957,
+      "first_day": "2026-08-21",
+      "intercept": -1.1097,
+      "train_days": 6547,
+      "weights": {
+        "max": 0.2685
+      }
+    },
+    "combination": "calibrated",
+    "ece": 0.0587,
+    "log_loss": 0.3261,
+    "mean_p": 0.1138,
+    "n_days": 5869,
+    "reliability": [
+      {
+        "days": 3857,
+        "high": 0.1,
+        "low": 0.0,
+        "observed": 0.0366,
+        "predicted": 0.0658
+      },
+      {
+        "days": 1253,
+        "high": 0.2,
+        "low": 0.1,
+        "observed": 0.233,
+        "predicted": 0.1413
+      },
+      {
+        "days": 433,
+        "high": 0.3,
+        "low": 0.2,
+        "observed": 0.4503,
+        "predicted": 0.2448
+      },
+      {
+        "days": 213,
+        "high": 0.4,
+        "low": 0.3,
+        "observed": 0.4789,
+        "predicted": 0.3495
+      },
+      {
+        "days": 52,
+        "high": 0.5,
+        "low": 0.4,
+        "observed": 0.4615,
+        "predicted": 0.4561
+      },
+      {
+        "days": 61,
+        "high": 0.6,
+        "low": 0.5,
+        "observed": 0.541,
+        "predicted": 0.5398
+      }
+    ]
+  },
+  "code_version": "b15b400",
+  "config_sha256": "61594503d1c817c26e52cb40e33dde9cfb7222484944fd37ec37388d299d3feb",
+  "data_provider": "regional",
+  "date": "2026-12-14",
+  "drivers": {
+    "breakeven_change": -1.0875611910680967,
+    "breakeven_level": -0.031439157287523126,
+    "cpi_inflation": 0.49621838155947745,
+    "curve_slope": 0.06246907692307646,
+    "drawdown": -0.438345614250503,
+    "equity_momentum": -0.17383140128434402,
+    "industrial_production": 0.6549530454320531,
+    "jobless_claims": 1.2702216181070132,
+    "realised_vol": -0.04042271523935925,
+    "short_rate_change": 0.43962655524999217,
+    "vix_level": -0.04042271523935914
+  },
+  "early_warning": {
+    "expansion": 0.9999690939270584,
+    "overheating": 5.776274997774586e-06,
+    "slowdown": 1.0911805876052841e-05,
+    "stress": 1.4217992067950696e-05
+  },
+  "episode_rule_sha256": "6741b6747b53b7cf5c1f9de0c5fedd9caccd111d49c9dbf63fde3a2010b8397a",
+  "flip": {
+    "growth": 0.40318234495796257,
+    "inflation": 0.8457888528865376,
+    "stress": 1.173063681576407
+  },
+  "is_live_data": true,
+  "model": "combined",
+  "model_version": "uk-v1",
+  "previous": {
+    "date": "2026-12-07",
+    "drivers": {
+      "breakeven_change": -0.8683003701228129,
+      "breakeven_level": 0.04312315930182966,
+      "cpi_inflation": 0.49642755803312905,
+      "curve_slope": 0.005496809410316221,
+      "drawdown": -0.8209870308116232,
+      "equity_momentum": 0.2743344635225363,
+      "industrial_production": 0.6549530454320531,
+      "jobless_claims": 1.2702216181070132,
+      "realised_vol": 0.09858664206998088,
+      "short_rate_change": 0.7273778632551247,
+      "vix_level": 0.09858664206998101
+    },
+    "probabilities": {
+      "expansion": 0.7856016600592632,
+      "overheating": 0.06963067049420413,
+      "slowdown": 0.07660560968498287,
+      "stress": 0.06816205976154974
+    },
+    "regime": "expansion",
+    "scores": {
+      "growth": 0.3738374780592695,
+      "inflation": 0.09965705261681762,
+      "stress": -0.20793791555722044
+    }
+  },
+  "previous_sha256": "48043f2d34b50f9909055948983c9c6469805f3f2ee36c17ab008f7bc17db083",
+  "probabilities": {
+    "expansion": 0.7846016806985568,
+    "overheating": 0.06419394016725537,
+    "slowdown": 0.08082804677651914,
+    "stress": 0.07037633235766869
+  },
+  "published_at": "2026-12-15T16:13:00+00:00",
+  "regime": "expansion",
+  "region": "uk",
+  "scores": {
+    "growth": 0.40318234495796257,
+    "inflation": -0.04578885288653753,
+    "stress": -0.17306368157640714
+  },
+  "states": [
+    {
+      "days": 1892,
+      "distance": 0.5236,
+      "growth": -0.4919,
+      "inflation": 0.8805,
+      "name": "overheating",
+      "purity": 0.4503,
+      "share_expansion": 0.0143,
+      "share_overheating": 0.4503,
+      "share_slowdown": 0.5243,
+      "share_stress": 0.0111,
+      "state": 0,
+      "stress": -0.5595
+    },
+    {
+      "days": 3108,
+      "distance": 0.1981,
+      "growth": 0.3646,
+      "inflation": 0.2045,
+      "name": "expansion",
+      "purity": 0.7574,
+      "share_expansion": 0.7574,
+      "share_overheating": 0.0859,
+      "share_slowdown": 0.1567,
+      "share_stress": 0.0,
+      "state": 1,
+      "stress": -0.6573
+    },
+    {
+      "days": 403,
+      "distance": 0.5588,
+      "growth": -1.035,
+      "inflation": -0.5976,
+      "name": "stress",
+      "purity": 1.0,
+      "share_expansion": 0.0,
+      "share_overheating": 0.0,
+      "share_slowdown": 0.0,
+      "share_stress": 1.0,
+      "state": 2,
+      "stress": 2.6295
+    },
+    {
+      "days": 1653,
+      "distance": 0.8185,
+      "growth": -0.4055,
+      "inflation": -0.2452,
+      "name": "slowdown",
+      "purity": 0.6691,
+      "share_expansion": 0.196,
+      "share_overheating": 0.0091,
+      "share_slowdown": 0.6691,
+      "share_stress": 0.1258,
+      "state": 3,
+      "stress": 0.4776
+    }
+  ]
+}
