@@ -121,3 +121,13 @@ def test_scenario_impacts_in_euros():
     aum.set_value(100.0).run()
     assert not at.exception
     assert any("M€" in str(df.value.to_string()) for df in at.dataframe)
+
+
+def test_public_deployment_hides_raw_market_data_and_expert_mode(monkeypatch):
+    monkeypatch.setenv("PFE_DRAI_PUBLIC", "1")
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    assert not at.exception
+    labels = [tab.label for tab in at.tabs]
+    assert "Marchés mondiaux" not in labels and len(labels) == 5
+    assert not any(tg.label == "Mode expert" for tg in at.sidebar.toggle)

@@ -1,0 +1,2 @@
+# Streamlit Community Cloud installs this file (docs/DEPLOY.md): the package itself with the app extras.
+.[app]
