@@ -5,14 +5,23 @@ import html
 import pandas as pd
 
 from ..explain import explain, note_lines
-from ..i18n import fmt_date, fmt_num, fmt_pct, t
+from ..i18n import fmt_date, fmt_eur, fmt_num, fmt_pct, t
 from ..scenarios import Fund, impact_table, load_funds, load_library, rank_scenarios
 
 
 def build_note(
-    pipeline, lang: str = "fr", model: str | None = None, fund: Fund | None = None, date=None, top_k: int | None = None
+    pipeline,
+    lang: str = "fr",
+    model: str | None = None,
+    fund: Fund | None = None,
+    date=None,
+    top_k: int | None = None,
+    aum: float | None = None,
 ) -> dict:
-    """Collect everything the note shows, as plain data (easy to test and to render)."""
+    """Collect everything the note shows, as plain data (easy to test and to render).
+
+    `aum`: the fund's assets in euros; when given, each scenario impact is also shown in euros.
+    """
     settings = pipeline.settings
     state = pipeline.state(model, date)
     top_k = top_k or settings["scenarios"]["top_k"]
@@ -53,7 +62,7 @@ def build_note(
                 "period": f"{fmt_date(sc.start, lang)} – {fmt_date(sc.end, lang)}",
                 "regime": reg(sc.regime),
                 "relevance": fmt_pct(row["relevance"], lang),
-                "impact": fmt_pct(total, lang, 1),
+                "impact": fmt_pct(total, lang, 1) + (f" ({fmt_eur(total * aum, lang)})" if aum else ""),
                 "why": t(
                     "scen.why",
                     lang,
@@ -84,7 +93,8 @@ def build_note(
         "lang": lang,
         "title": t("note.title", lang),
         "as_of": t("note.as_of", lang, date=fmt_date(state.date, lang)),
-        "fund": t("note.portfolio" if fund.id == "own" else "note.fund", lang, fund=fund.name.get(lang, fund.id)),
+        "fund": t("note.portfolio" if fund.id == "own" else "note.fund", lang, fund=fund.name.get(lang, fund.id))
+        + (f" · {t('note.aum', lang, aum=fmt_eur(aum, lang))}" if aum else ""),
         "summary": t(
             "note.summary",
             lang,
@@ -257,6 +267,7 @@ def _latin1(text: str) -> str:
         .replace("⚠", "!")
         .replace(" ", " ")
         .replace("’", "'")
+        .replace("€", "EUR")
         .encode("latin-1", "replace")
         .decode("latin-1")
     )

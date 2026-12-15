@@ -7,3 +7,7 @@ textColor = "#0b0b0b"
 
 [server]
 headless = true
+
+[client]
+# Hides the "Deploy" button and developer menu for committee users.
+toolbarMode = "viewer"

@@ -93,6 +93,17 @@ writes the pages (and, if needed, a backtest record) into `preview/` and leaves 
 untouched. On simulated data (`python -m pfe_drai track-record --out preview`) the page is marked
 "SIMULATED DATA" and live days are not scored.
 
+## Today's bulletin (top of the page)
+
+The page opens on a plain-language bulletin for risk committees, branded **Vigie**: today's US regime as
+weather (Expansion = fair weather, Overheating = heatwave, Slowdown = overcast, Stress = storm), the storm
+alert, the one-week change, a short list of points for the committee (process items, never buy or sell
+advice), the other published regions, and four proof figures (live storms caught and delay, live false
+alarms, backtest detection, bulletins sealed). Every figure is read from the published entries, the board
+or the recorded backtest; nothing is recomputed. When the page is built without market data (app preview),
+the live figures come from the challenger scorecard the daily job wrote. Slowdown carries an
+"experimental" tag wherever it is shown (docs/SLOWDOWN_V23.md). A sticky menu links each section.
+
 ## Making it public (GitHub Pages)
 
 The repository is public, so the files are already readable on GitHub, but GitHub shows HTML as

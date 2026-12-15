@@ -97,3 +97,37 @@ def test_scenarios_with_your_own_portfolio_in_memory():
     assert not at.error
     assert any(h.value == "Impact of the selected scenarios on your portfolio" for h in at.subheader)
     assert any("2 holdings read" in c.value for c in at.caption)
+
+
+def test_committee_view_by_default_and_expert_mode_shows_the_knobs():
+    """Default: published settings, the committee's tabs; expert mode: data source, model, threshold, every tab."""
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    assert not at.exception
+    assert at.title[0].value == "Vigie"
+    assert [s.label for s in at.sidebar.slider] == []  # no alarm-threshold knob for committee users
+    assert len(at.tabs) == 6
+    at.session_state["expert_mode"] = True
+    at.run()
+    assert not at.exception
+    assert len(at.tabs) == 9
+    assert any(s.label.startswith("Seuil") for s in at.sidebar.slider)
+
+
+def test_scenario_impacts_in_euros():
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    aum = next(n for n in at.number_input if n.label.startswith("Encours"))
+    aum.set_value(100.0).run()
+    assert not at.exception
+    assert any("M€" in str(df.value.to_string()) for df in at.dataframe)
+
+
+def test_public_deployment_hides_raw_market_data_and_expert_mode(monkeypatch):
+    monkeypatch.setenv("PFE_DRAI_PUBLIC", "1")
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    assert not at.exception
+    labels = [tab.label for tab in at.tabs]
+    assert "Marchés mondiaux" not in labels and len(labels) == 5
+    assert not any(tg.label == "Mode expert" for tg in at.sidebar.toggle)

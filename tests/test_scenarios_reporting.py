@@ -66,3 +66,15 @@ def test_publish_writes_hash_chain(pipeline, tmp_path, monkeypatch):
     rows = (tmp_path / "index.csv").read_text().strip().splitlines()
     assert len(rows) == 3
     assert rows[-1].endswith(hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+def test_note_shows_impacts_in_euros_when_assets_are_given(pipeline):
+    from pfe_drai.i18n import fmt_eur
+
+    assert fmt_eur(-3_160_000, "fr") == "-3,2 M€" and fmt_eur(-3_160_000, "en") == "-€3.2m"
+    assert fmt_eur(-450_000, "fr") == "-450 k€"
+    note = build_note(pipeline, "fr", aum=50e6)
+    assert all("M€" in s["impact"] or "k€" in s["impact"] for s in note["scenarios"])
+    assert "encours 50,0 M€" in note["fund"]
+    assert "M€" in to_markdown(note) and to_pdf(note)[:4] == b"%PDF"
+    assert "€" not in build_note(pipeline, "fr")["scenarios"][0]["impact"]  # no assets, no euros
