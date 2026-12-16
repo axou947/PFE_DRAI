@@ -100,6 +100,48 @@ def test_scenarios_with_your_own_portfolio_in_memory():
     assert any("2 holdings read" in c.value for c in at.caption)
 
 
+def test_single_stock_on_simulated_data_says_it_needs_real_prices():
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    at.sidebar.radio[0].set_value("English").run()
+    next(c for c in at.segmented_control if c.key == "portfolio_source").set_value("own").run()
+    next(a for a in at.text_area if a.key == "portfolio_text").input(
+        "holding,asset_class,ticker,weight\nApple,stock,AAPL,20\nWorld,equity_world,,80\n"
+    ).run()
+    assert not at.exception
+    assert any("Single stocks require market prices" in e.value for e in at.error)
+    assert any("Apple" in str(df.value) for df in at.dataframe)  # the holdings read are still shown
+
+
+def test_single_stock_impact_with_prices(monkeypatch):
+    # Real prices need Tiingo: stand in a price feed (SPY-like for 1993 on, a young stock from 2015).
+    import numpy as np
+    import pandas as pd
+
+    import pfe_drai.scenarios.stocks as stocks
+
+    idx = pd.bdate_range("1993-01-29", "2026-10-02")
+    spy = pd.Series(100 * np.cumprod(1 + np.random.default_rng(3).normal(0.0003, 0.01, len(idx))), index=idx)
+    feed = {"SPY": spy, "OLDCO": spy * 2, "NEWCO": spy.loc["2015":] * 3}
+    monkeypatch.setattr(stocks, "tiingo_fetcher", lambda settings: lambda tk: feed[tk])
+    fx = pd.Series(1.0 + 0.1 * np.sin(np.arange(len(idx)) / 300), index=idx)  # US dollars per euro
+    monkeypatch.setattr(stocks, "eurusd", lambda settings: fx)
+
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    at.sidebar.radio[0].set_value("English").run()
+    next(c for c in at.segmented_control if c.key == "portfolio_source").set_value("own").run()
+    next(a for a in at.text_area if a.key == "portfolio_text").input(
+        "holding,asset_class,ticker,weight\nOld Co,stock,OLDCO,20\nNew Co,stock,NEWCO,20\nWorld,equity_world,,60\n"
+    ).run()
+    assert not at.exception
+    assert not at.error
+    assert any(h.value == "Impact of the selected scenarios on your portfolio" for h in at.subheader)
+    assert any("beta-implied return" in c.value for c in at.caption)
+    assert any("NEWCO" in str(df.value) for df in at.dataframe)
+    assert any("USD →" in str(df.value.to_string()) for df in at.dataframe)  # the currency effect is shown
+
+
 def test_committee_view_by_default_and_expert_mode_shows_the_knobs():
     """Default: published settings, the committee's tabs; expert mode: data source, model, threshold, every tab."""
     at = AppTest.from_file(str(APP), default_timeout=900)
@@ -134,6 +176,17 @@ def test_public_deployment_hides_raw_market_data_and_expert_mode(monkeypatch):
     labels = [tab.label for tab in at.tabs]
     assert "Marchés mondiaux" not in labels and len(labels) == 6
     assert not any(tg.label == "Mode expert" for tg in at.sidebar.toggle)
+
+
+def test_public_deployment_refuses_single_stocks(monkeypatch):
+    monkeypatch.setenv("PFE_DRAI_PUBLIC", "1")
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    at.sidebar.radio[0].set_value("English").run()
+    next(c for c in at.segmented_control if c.key == "portfolio_source").set_value("own").run()
+    next(a for a in at.text_area if a.key == "portfolio_text").input("Apple,stock,AAPL,20\nWorld,equity_world,,80\n").run()
+    assert not at.exception
+    assert any("not available in the public deployment" in e.value for e in at.error)
 
 
 def test_storm_replay_tab_shows_the_published_bulletins():

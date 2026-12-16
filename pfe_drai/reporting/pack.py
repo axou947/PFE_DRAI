@@ -63,13 +63,15 @@ def build_pack(
     top_k: int | None = None,
     aum: float | None = None,
     records_dir: Path | None = None,
+    scenarios: list | None = None,
 ) -> dict:
     """Everything the pack shows, as plain data. `aum`: fund assets in euros (impacts then also in euros)."""
     settings = pipeline.settings
-    note = build_note(pipeline, lang, model, fund=fund, date=date, top_k=top_k, aum=aum)
+    note = build_note(pipeline, lang, model, fund=fund, date=date, top_k=top_k, scenarios=scenarios, aum=aum)
     state = pipeline.state(model, date)
     top_k = top_k or settings["scenarios"]["top_k"]
-    assets, scenarios = load_library(settings)
+    assets, library = load_library(settings)
+    scenarios = scenarios or library  # your own stocks' moves added, when given (scenarios/stocks.py)
     fund = fund or load_funds(settings)[1]
     ranking = rank_scenarios(scenarios, pd.Series(state.scores), pd.Series(state.probabilities)).head(top_k)
     impacts = impact_table(fund, scenarios, list(ranking["id"])).set_index("id")
@@ -82,6 +84,11 @@ def build_pack(
             continue
         cells = [float(impacts.loc[i, a]) for i in ranking["id"]]
         contrib.append({"asset": t(f"asset.{a}", lang), "weight": fmt_pct(fund.weights[a], lang), "cells": cells})
+    for k, w in fund.weights.items():  # single stocks of your own portfolio, after the asset classes
+        if k.startswith("stock:") and w > 0:
+            cells = [float(impacts.loc[i, k]) for i in ranking["id"]]
+            label = t("portfolio.stock_label", lang, ticker=k.split(":", 1)[1])
+            contrib.append({"asset": label, "weight": fmt_pct(w, lang), "cells": cells})
     totals = [float(impacts.loc[i, "total"]) for i in ranking["id"]]
 
     records = Path(records_dir) if records_dir else resolve(settings["publish"]["dir"])
