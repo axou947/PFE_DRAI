@@ -5,39 +5,39 @@
     "expected_day": "2026-12-15",
     "series": [
      {
-      "age": 1,
+      "age": 0,
       "frequency": "daily",
-      "last": "2026-12-14",
+      "last": "2026-12-15",
       "name": "equity",
       "source": "regional",
-      "status": "warning",
+      "status": "ok",
       "unit": "session(s) behind"
      },
      {
-      "age": 1,
+      "age": 0,
       "frequency": "daily",
-      "last": "2026-12-14",
+      "last": "2026-12-15",
       "name": "vix",
       "source": "regional",
       "status": "ok",
       "unit": "session(s) behind"
      },
      {
-      "age": 1,
+      "age": 0,
       "frequency": "daily",
-      "last": "2026-12-14",
+      "last": "2026-12-15",
       "name": "hy_bond",
       "source": "regional",
-      "status": "warning",
+      "status": "ok",
       "unit": "session(s) behind"
      },
      {
-      "age": 1,
+      "age": 0,
       "frequency": "daily",
-      "last": "2026-12-14",
+      "last": "2026-12-15",
       "name": "treasury",
       "source": "regional",
-      "status": "warning",
+      "status": "ok",
       "unit": "session(s) behind"
      },
      {
@@ -59,7 +59,7 @@
       "unit": "session(s) behind"
      },
      {
-      "age": 0,
+      "age": 1,
       "frequency": "monthly",
       "last": "2026-12-15",
       "name": "cpi",
@@ -78,7 +78,7 @@
      }
     ]
    },
-   "message": "stale: equity (last 2026-12-14, 1 session(s) behind), hy_bond (last 2026-12-14, 1 session(s) behind), treasury (last 2026-12-14, 1 session(s) behind), us2y (last 2026-12-11, 2 session(s) behind)",
+   "message": "stale: us2y (last 2026-12-11, 2 session(s) behind)",
    "name": "sources.freshness",
    "status": "warning"
   },
@@ -104,14 +104,18 @@
   },
   {
    "details": {},
-   "message": "no new entry for market day 2026-12-15: the source data did not reach it (latest entry 2026-12-14)",
+   "message": "published 2026-12-15, the last market day",
    "name": "run.entry",
-   "status": "failure"
+   "status": "ok"
   }
  ],
+ "entry": {
+  "date": "2026-12-15",
+  "sha256": "8c7873849c8f696cbf5d575de78593aff72df07f6a9f223f322e26e52062c5a9"
+ },
  "expected_day": "2026-12-15",
- "generated_at": "2026-12-15 21:55 UTC",
+ "generated_at": "2026-12-16 09:59 UTC",
  "kind": "health",
- "latest_day": "2026-12-14",
- "status": "failure"
+ "latest_day": "2026-12-15",
+ "status": "warning"
 }

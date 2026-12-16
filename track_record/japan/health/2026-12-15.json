@@ -5,18 +5,18 @@
     "expected_day": "2026-12-15",
     "series": [
      {
-      "age": 1,
+      "age": 0,
       "frequency": "daily",
-      "last": "2026-12-14",
+      "last": "2026-12-15",
       "name": "equity",
       "source": "regional",
-      "status": "warning",
+      "status": "ok",
       "unit": "session(s) behind"
      },
      {
-      "age": 1,
+      "age": 0,
       "frequency": "daily",
-      "last": "2026-12-14",
+      "last": "2026-12-15",
       "name": "vix",
       "source": "regional",
       "status": "ok",
@@ -25,7 +25,7 @@
      {
       "age": 0,
       "frequency": "daily",
-      "last": "2026-12-15",
+      "last": "2026-12-16",
       "name": "us10y",
       "source": "regional",
       "status": "ok",
@@ -34,14 +34,14 @@
      {
       "age": 0,
       "frequency": "daily",
-      "last": "2026-12-15",
+      "last": "2026-12-16",
       "name": "us2y",
       "source": "regional",
       "status": "ok",
       "unit": "session(s) behind"
      },
      {
-      "age": 31,
+      "age": 32,
       "frequency": "monthly",
       "last": "2026-11-14",
       "name": "cpi",
@@ -69,9 +69,9 @@
      }
     ]
    },
-   "message": "stale: equity (last 2026-12-14, 1 session(s) behind)",
+   "message": "all 7 series are fresh",
    "name": "sources.freshness",
-   "status": "warning"
+   "status": "ok"
   },
   {
    "details": {
@@ -94,14 +94,18 @@
   },
   {
    "details": {},
-   "message": "no new entry for market day 2026-12-15: the source data did not reach it (latest entry 2026-12-14)",
+   "message": "published 2026-12-15, the last market day",
    "name": "run.entry",
-   "status": "failure"
+   "status": "ok"
   }
  ],
+ "entry": {
+  "date": "2026-12-15",
+  "sha256": "879d9515142282b67c08722c2347a53bdf5d263caa0972fc30f9a036631cb1a2"
+ },
  "expected_day": "2026-12-15",
- "generated_at": "2026-12-15 21:54 UTC",
+ "generated_at": "2026-12-16 09:59 UTC",
  "kind": "health",
- "latest_day": "2026-12-14",
- "status": "failure"
+ "latest_day": "2026-12-15",
+ "status": "ok"
 }

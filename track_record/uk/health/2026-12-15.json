@@ -5,52 +5,52 @@
     "expected_day": "2026-12-15",
     "series": [
      {
-      "age": 1,
+      "age": 0,
       "frequency": "daily",
-      "last": "2026-12-14",
+      "last": "2026-12-15",
       "name": "equity",
       "source": "regional",
-      "status": "warning",
+      "status": "ok",
       "unit": "session(s) behind"
      },
      {
-      "age": 1,
+      "age": 0,
       "frequency": "daily",
-      "last": "2026-12-14",
+      "last": "2026-12-15",
       "name": "vix",
       "source": "regional",
       "status": "ok",
       "unit": "session(s) behind"
      },
      {
-      "age": 2,
+      "age": 0,
       "frequency": "daily",
-      "last": "2026-12-12",
+      "last": "2026-12-15",
       "name": "us10y",
       "source": "regional",
-      "status": "warning",
-      "unit": "session(s) behind"
-     },
-     {
-      "age": 2,
-      "frequency": "daily",
-      "last": "2026-12-12",
-      "name": "us2y",
-      "source": "regional",
-      "status": "warning",
-      "unit": "session(s) behind"
-     },
-     {
-      "age": 2,
-      "frequency": "daily",
-      "last": "2026-12-12",
-      "name": "breakeven10",
-      "source": "regional",
-      "status": "warning",
+      "status": "ok",
       "unit": "session(s) behind"
      },
      {
       "age": 0,
+      "frequency": "daily",
+      "last": "2026-12-15",
+      "name": "us2y",
+      "source": "regional",
+      "status": "ok",
+      "unit": "session(s) behind"
+     },
+     {
+      "age": 0,
+      "frequency": "daily",
+      "last": "2026-12-15",
+      "name": "breakeven10",
+      "source": "regional",
+      "status": "ok",
+      "unit": "session(s) behind"
+     },
+     {
+      "age": 1,
       "frequency": "monthly",
       "last": "2026-12-15",
       "name": "cpi",
@@ -59,7 +59,7 @@
       "unit": "day(s) since release"
      },
      {
-      "age": 16,
+      "age": 17,
       "frequency": "monthly",
       "last": "2026-11-29",
       "name": "indpro",
@@ -68,7 +68,7 @@
       "unit": "day(s) since release"
      },
      {
-      "age": 46,
+      "age": 47,
       "frequency": "weekly",
       "last": "2026-10-30",
       "name": "claims",
@@ -78,7 +78,7 @@
      }
     ]
    },
-   "message": "stale: equity (last 2026-12-14, 1 session(s) behind), us10y (last 2026-12-12, 2 session(s) behind), us2y (last 2026-12-12, 2 session(s) behind), breakeven10 (last 2026-12-12, 2 session(s) behind), claims (last 2026-10-30, 46 day(s) since release)",
+   "message": "stale: claims (last 2026-10-30, 47 day(s) since release)",
    "name": "sources.freshness",
    "status": "failure"
   },
@@ -104,14 +104,18 @@
   },
   {
    "details": {},
-   "message": "no new entry for market day 2026-12-15: the source data did not reach it (latest entry 2026-12-14)",
+   "message": "published 2026-12-15, the last market day",
    "name": "run.entry",
-   "status": "failure"
+   "status": "ok"
   }
  ],
+ "entry": {
+  "date": "2026-12-15",
+  "sha256": "4312d0235e11abd455c399e6d59187d28f82cfadcd2e685b0cfa9d7772c957ea"
+ },
  "expected_day": "2026-12-15",
- "generated_at": "2026-12-15 21:53 UTC",
+ "generated_at": "2026-12-16 09:58 UTC",
  "kind": "health",
- "latest_day": "2026-12-14",
+ "latest_day": "2026-12-15",
  "status": "failure"
 }
