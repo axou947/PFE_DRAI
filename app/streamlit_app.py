@@ -258,11 +258,15 @@ TAB_KEYS = {
     "learn_p": "tab.learn_pro",
 }
 EXPERT_TABS = {"hist", "alerts", "learn_p"}
-shown = [k for k in TAB_KEYS if (expert or k not in EXPERT_TABS) and not (public and k == "world")]
+# One Learn level at a time: Beginner in the committee view, Pro in expert mode (it replaces Beginner).
+COMMITTEE_ONLY_TABS = {"learn_b"}
+shown = [
+    k
+    for k in TAB_KEYS
+    if (k not in EXPERT_TABS if not expert else k not in COMMITTEE_ONLY_TABS) and not (public and k == "world")
+]
 tabs = dict(zip(shown, st.tabs([t(TAB_KEYS[k], lang) for k in shown]), strict=True))
-tab_dash, tab_scen, tab_replay, tab_board, tab_track, tab_learn_b = (
-    tabs[k] for k in ("dash", "scen", "replay", "board", "track", "learn_b")
-)
+tab_dash, tab_scen, tab_replay, tab_board, tab_track = (tabs[k] for k in ("dash", "scen", "replay", "board", "track"))
 
 # ================================================================ DASHBOARD
 with tab_dash:

@@ -108,10 +108,13 @@ def test_committee_view_by_default_and_expert_mode_shows_the_knobs():
     assert any('class="vg-brand"' in m.value and "Vigie" in m.value for m in at.markdown)
     assert [s.label for s in at.sidebar.slider] == []  # no alarm-threshold knob for committee users
     assert len(at.tabs) == 7
+    assert "Apprendre · Débutant" in [tab.label for tab in at.tabs]
     at.session_state["expert_mode"] = True
     at.run()
     assert not at.exception
-    assert len(at.tabs) == 10
+    labels = [tab.label for tab in at.tabs]
+    assert len(labels) == 9  # + History, Alerts; Learn Pro replaces Learn Beginner
+    assert "Apprendre · Pro" in labels and "Apprendre · Débutant" not in labels
     assert any(s.label.startswith("Seuil") for s in at.sidebar.slider)
 
 

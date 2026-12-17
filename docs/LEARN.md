@@ -1,7 +1,8 @@
 # Learn pages: beginner and professional
 
 Two tabs teach the same economics at two depths. **Learn (beginner)** uses plain words and analogies; **Learn (pro)** adds
-formulas, the mechanics, the caveats and reading lists. Until the app has user accounts, the visitor picks the tab. Both tabs
+formulas, the mechanics, the caveats and reading lists. One level is shown at a time: Learn (beginner) in the default
+committee view, Learn (pro) in its place once **Mode expert** is switched on in the sidebar. Both tabs
 share each concept's key points, live indicators and links, so a beginner who moves to the pro tab finds the same story with
 more depth, never a different one.
 
