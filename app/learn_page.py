@@ -29,6 +29,7 @@ from pfe_drai.learn.lab import (
     stabilising_balance,
 )
 from pfe_drai.learn.today import checklist, in_focus, readings
+from pfe_drai.theme import add_bands, band
 
 SECTIONS = ["today", "concepts", "map", "history", "lab", "glossary", "quiz", "ask"]
 THEME_COLORS = {"macro": "#2a78d6", "micro": "#1baf7a", "model": "#7a5cc7"}
@@ -136,12 +137,9 @@ def _history_chart(
         fig.add_scatter(x=s.index, y=s.values, name=ind_name(name, ctx.lang), line=dict(color=palette[i % 4], width=1.8))
     if recessions is not None and not recessions.empty:
         rec = recessions.loc[start:end] if start is not None or end is not None else recessions
-        for a, b in _spans(rec > 0.5):
-            fig.add_vrect(x0=a, x1=b, fillcolor=ctx.theme.muted, opacity=0.15, line_width=0)
+        add_bands(fig, (band(a, b, ctx.theme.muted, 0.15) for a, b in _spans(rec > 0.5)))
     if window:
-        fig.add_vrect(
-            x0=window[0], x1=window[1], fillcolor=ctx.theme.accent, opacity=0.10, line_width=1, line_color=ctx.theme.accent
-        )
+        add_bands(fig, [band(window[0], window[1], ctx.theme.accent, 0.10, line_width=1, line_color=ctx.theme.accent)])
     return ctx.style(fig, height)
 
 
@@ -653,17 +651,20 @@ def _history(level, ctx: Context, values, cards, settings, date):
     st.markdown(f"#### {t('learn.history.overview', lang)}")
     names = ["policy_rate", "core_pce_yoy"] if level == "beginner" else ["policy_rate", "core_pce_yoy", "unrate"]
     fig = _history_chart(values, names, ctx, ctx.usrec, None, date, 300)
-    for i, ep in enumerate(episodes, start=1):
-        fig.add_vrect(
-            x0=ep["start"],
-            x1=ep["end"],
-            fillcolor=ctx.theme.accent,
-            opacity=0.30 if ep["id"] == st.session_state[key] else 0.10,
-            line_width=0,
-            annotation_text=str(i),
-            annotation_position="top left",
-            annotation_font=dict(size=10, color=ctx.theme.text),
-        )
+    add_bands(
+        fig,
+        (
+            band(
+                ep["start"],
+                ep["end"],
+                ctx.theme.accent,
+                0.30 if ep["id"] == st.session_state[key] else 0.10,
+                label=str(i),
+                label_font=dict(size=10, color=ctx.theme.text),
+            )
+            for i, ep in enumerate(episodes, start=1)
+        ),
+    )
     _chart(fig, f"learn_{level}_episodes_overview")
     st.caption(t("learn.history.overview_help", lang))
 
@@ -942,8 +943,7 @@ def _lab_rates(level, ctx: Context, values, settings, date, last):
             )
             usrec = ctx.usrec
             if usrec is not None and not usrec.empty:
-                for a, z in _spans(usrec.loc[prob.index[0] :] > 0.5):
-                    fig.add_vrect(x0=a, x1=z, fillcolor=ctx.theme.muted, opacity=0.15, line_width=0)
+                add_bands(fig, (band(a, z, ctx.theme.muted, 0.15) for a, z in _spans(usrec.loc[prob.index[0] :] > 0.5)))
             ctx.style(fig, 260, yaxis_title="%")
             _chart(fig, "learn_pro_curve_history")
             st.caption(t("learn.lab.curve_chart_help", lang))

@@ -57,3 +57,42 @@ def test_every_language_has_the_dark_mode_label():
     for lang in ("en", "fr"):
         labels = json.loads((Path(__file__).resolve().parents[1] / "locales" / f"{lang}.json").read_text(encoding="utf-8"))
         assert labels["app.dark_mode"]
+
+
+def test_bands_draw_the_same_shapes_as_add_vrect_in_one_update():
+    # The regime timelines shade hundreds of spells on real data: one add_vrect per spell made each click take seconds.
+    import time
+
+    import pandas as pd
+    import plotly.graph_objects as go
+
+    from pfe_drai.theme import add_bands, band
+
+    days = pd.date_range("2004-01-01", periods=21, freq="W")
+    slow, fast = go.Figure(), go.Figure()
+    for i in range(0, 20, 2):
+        slow.add_vrect(x0=days[i], x1=days[i + 1], fillcolor="#d6453d", opacity=0.2, line_width=0, layer="below")
+    slow.add_vrect(
+        x0=days[0],
+        x1=days[3],
+        fillcolor="#3987e5",
+        opacity=0.1,
+        line_width=1,
+        line_color="#3987e5",
+        annotation_text="1",
+        annotation_position="top left",
+        annotation_font=dict(size=10),
+    )
+    add_bands(fast, (band(days[i], days[i + 1], "#d6453d", 0.2, layer="below") for i in range(0, 20, 2)))
+    add_bands(
+        fast, [band(days[0], days[3], "#3987e5", 0.1, line_width=1, line_color="#3987e5", label="1", label_font=dict(size=10))]
+    )
+    assert slow.layout.shapes == fast.layout.shapes
+    assert slow.layout.annotations == fast.layout.annotations
+
+    many = pd.date_range("1990-01-01", periods=1001, freq="D")
+    fig = go.Figure()
+    start = time.perf_counter()
+    add_bands(fig, (band(many[i], many[i + 1], "#d6453d", 0.2) for i in range(0, 1000, 2)))
+    assert len(fig.layout.shapes) == 500
+    assert time.perf_counter() - start < 3  # add_vrect needs minutes for 500 bands

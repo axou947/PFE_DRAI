@@ -29,12 +29,12 @@ from pfe_drai.publish import history as record_history  # noqa: E402
 from pfe_drai.publish import replay as storm_replay  # noqa: E402
 from pfe_drai.publish.page import EXPERIMENTAL, WEATHER_ICON, page_html  # noqa: E402
 from pfe_drai.publish.record import read_live  # noqa: E402
-from pfe_drai.reporting import build_pack, to_html, to_markdown, to_pack_html, to_pack_pdf, to_pdf  # noqa: E402
+from pfe_drai.reporting import build_note, build_pack, to_html, to_markdown, to_pack_html, to_pack_pdf, to_pdf  # noqa: E402
 from pfe_drai.scenarios import Fund, impact_table, load_funds, load_library, rank_scenarios  # noqa: E402
 from pfe_drai.scenarios.portfolio import PortfolioError, holdings_impact, parse_portfolio  # noqa: E402
 from pfe_drai.scenarios.portfolio import messages as portfolio_messages  # noqa: E402
 from pfe_drai.scenarios.portfolio import template as portfolio_template  # noqa: E402
-from pfe_drai.theme import css, get_theme, regime_colors, style_figure  # noqa: E402
+from pfe_drai.theme import add_bands, band, css, get_theme, regime_colors, style_figure  # noqa: E402
 from pfe_drai.validation import evaluate  # noqa: E402
 from pfe_drai.validation.calibration import calibration_report  # noqa: E402
 from pfe_drai.world import (  # noqa: E402
@@ -593,15 +593,13 @@ with tab_dash:
     path = probs.loc[:as_of].idxmax(axis=1)
     fig = go.Figure()
     block = (path != path.shift()).cumsum()
-    for _, seg in path.groupby(block):
-        fig.add_vrect(
-            x0=seg.index[0],
-            x1=seg.index[-1] + pd.Timedelta(days=1),
-            fillcolor=colors[seg.iloc[0]],
-            opacity=0.22,
-            line_width=0,
-            layer="below",
-        )
+    add_bands(
+        fig,
+        (
+            band(seg.index[0], seg.index[-1] + pd.Timedelta(days=1), colors[seg.iloc[0]], 0.22, layer="below")
+            for _, seg in path.groupby(block)
+        ),
+    )
     fig.add_scatter(
         x=equity.index,
         y=equity.values,
@@ -1020,16 +1018,20 @@ if "world" in tabs:
                 path = w_ind["state"][sel].reindex(price.index)
                 fig = go.Figure()
                 block = (path != path.shift()).cumsum()
-                for _, seg in path.groupby(block):
-                    if seg.iloc[0] in (1, 2):
-                        fig.add_vrect(
-                            x0=seg.index[0],
-                            x1=seg.index[-1] + pd.Timedelta(days=1),
-                            fillcolor=STATE_COLORS[STATES[int(seg.iloc[0])]],
-                            opacity=0.25,
-                            line_width=0,
+                add_bands(
+                    fig,
+                    (
+                        band(
+                            seg.index[0],
+                            seg.index[-1] + pd.Timedelta(days=1),
+                            STATE_COLORS[STATES[int(seg.iloc[0])]],
+                            0.25,
                             layer="below",
                         )
+                        for _, seg in path.groupby(block)
+                        if seg.iloc[0] in (1, 2)
+                    ),
+                )
                 fig.add_scatter(
                     x=price.index,
                     y=price.values,
@@ -1068,16 +1070,14 @@ if "world" in tabs:
                     # The usual "correlations rise in crises" picture, on the breadth chart's own 0-1 scale.
                     avg = link_stats.avg_corr[window].loc[:day].dropna()
                     us_stress = (w_ind["state"]["USA"] == 2).loc[:day]
-                    for _, seg in us_stress.groupby((us_stress != us_stress.shift()).cumsum()):
-                        if seg.iloc[0]:
-                            fig.add_vrect(
-                                x0=seg.index[0],
-                                x1=seg.index[-1] + pd.Timedelta(days=1),
-                                fillcolor=STATE_COLORS["stress"],
-                                opacity=0.12,
-                                line_width=0,
-                                layer="below",
-                            )
+                    add_bands(
+                        fig,
+                        (
+                            band(seg.index[0], seg.index[-1] + pd.Timedelta(days=1), STATE_COLORS["stress"], 0.12, layer="below")
+                            for _, seg in us_stress.groupby((us_stress != us_stress.shift()).cumsum())
+                            if seg.iloc[0]
+                        ),
+                    )
                     fig.add_scatter(
                         x=avg.index,
                         y=avg.values,
@@ -1404,16 +1404,19 @@ with tab_replay:
                         hovertemplate="%{x|%d/%m}: %{y:.1%}<extra></extra>",
                     )
                 )
-            for x in days:
-                if x.get("alarm_on"):
-                    d0 = pd.Timestamp(x["date"])
-                    fig.add_vrect(
-                        x0=d0 - pd.Timedelta(hours=12),
-                        x1=d0 + pd.Timedelta(hours=12),
-                        fillcolor="#d6453d",
-                        opacity=0.10,
-                        line_width=0,
+            add_bands(
+                fig,
+                (
+                    band(
+                        pd.Timestamp(x["date"]) - pd.Timedelta(hours=12),
+                        pd.Timestamp(x["date"]) + pd.Timedelta(hours=12),
+                        "#d6453d",
+                        0.10,
                     )
+                    for x in days
+                    if x.get("alarm_on")
+                ),
+            )
             fig.add_vline(x=pd.Timestamp(storm["start"]), line_color=colors["stress"], line_dash="dash")
             fig.add_annotation(
                 xanchor="left",
@@ -1574,15 +1577,19 @@ def track_record_history(folder: Path, threshold: float) -> None:
     days = [e for e in live.entries if e.get("alarm_on") is not None]
     dates = pd.to_datetime([e["date"] for e in days])
     fig = go.Figure()
-    for sp in spells:
-        fig.add_vrect(
-            x0=pd.Timestamp(sp["start"]) - pd.Timedelta(hours=12),
-            x1=pd.Timestamp(sp["end"]) + pd.Timedelta(hours=12),
-            fillcolor=colors[sp["regime"]],
-            opacity=0.28 if dark else 0.16,
-            line_width=0,
-            layer="below",
-        )
+    add_bands(
+        fig,
+        (
+            band(
+                pd.Timestamp(sp["start"]) - pd.Timedelta(hours=12),
+                pd.Timestamp(sp["end"]) + pd.Timedelta(hours=12),
+                colors[sp["regime"]],
+                0.28 if dark else 0.16,
+                layer="below",
+            )
+            for sp in spells
+        ),
+    )
     for r in regimes:  # legend entries for the regime bands that appear
         if any(sp["regime"] == r for sp in spells):
             fig.add_trace(
@@ -1932,12 +1939,16 @@ with tab_scen:
         # The full committee pack: the note plus contributions, live track record, other markets and decisions table.
         st.subheader(t("pack.button", lang))
         st.caption(t("pack.button.help", lang))
-        pack = build_pack(pipeline, lang, model, fund=fund, date=as_of, top_k=top_k, aum=aum)
+
+        # The PDF and HTML files are built only when their button is clicked, not on every click elsewhere in the app.
+        def pack():
+            return build_pack(pipeline, lang, model, fund=fund, date=as_of, top_k=top_k, aum=aum)
+
         stamp = state.date.date().isoformat()
         p1, p2 = st.columns(2)
         p1.download_button(
             t("pack.download_pdf", lang),
-            to_pack_pdf(pack),
+            lambda: to_pack_pdf(pack()),
             f"dossier-comite-{stamp}-{lang}.pdf",
             "application/pdf",
             type="primary",
@@ -1946,7 +1957,7 @@ with tab_scen:
         )
         p2.download_button(
             t("pack.download_html", lang),
-            to_pack_html(pack),
+            lambda: to_pack_html(pack()),
             f"dossier-comite-{stamp}-{lang}.html",
             "text/html",
             width="stretch",
@@ -1955,11 +1966,11 @@ with tab_scen:
 
         st.subheader(t("scen.note", lang))
         st.caption(t("scen.note_help", lang))
-        note = pack["note"]  # the pack is built on the note: same figures, built once
+        note = build_note(pipeline, lang, model, fund=fund, date=as_of, top_k=top_k, aum=aum)  # the pack's own note
         markdown = to_markdown(note)
         d1, d2, d3 = st.columns(3)
         d1.download_button(
-            f"{t('app.download', lang)} PDF", to_pdf(note), f"note-{stamp}-{lang}.pdf", "application/pdf", width="stretch"
+            f"{t('app.download', lang)} PDF", lambda: to_pdf(note), f"note-{stamp}-{lang}.pdf", "application/pdf", width="stretch"
         )
         d2.download_button(
             f"{t('app.download', lang)} HTML", to_html(note), f"note-{stamp}-{lang}.html", "text/html", width="stretch"
