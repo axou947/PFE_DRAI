@@ -458,13 +458,21 @@ def _degraded_what(record: dict | None, lang: str) -> str:
     return "; ".join(parts)
 
 
-def _live_section(live: LiveRecord, score: dict, threshold: float, lang: str, settings: dict, health: dict) -> str:
-    out = [f'<h2><span class="badge live">{_e(t("tr.badge.live", lang))}</span>{_e(t("tr.live.title", lang))}</h2>']
-    out.append(f'<p class="muted">{t("tr.live.intro", lang)}</p>')
+def _live_section(
+    live: LiveRecord, score: dict, threshold: float, lang: str, settings: dict, health: dict, app: bool = False
+) -> str:
+    """`app`: the app draws the headline figures and the history chart itself, above the page: leave them out."""
+    out = (
+        [] if app else [f'<h2><span class="badge live">{_e(t("tr.badge.live", lang))}</span>{_e(t("tr.live.title", lang))}</h2>']
+    )
+    if not app:
+        out.append(f'<p class="muted">{t("tr.live.intro", lang)}</p>')
     if not live.entries:
         out.append(f'<div class="card">{_e(t("tr.live.empty", lang))}</div>')
         return "".join(out)
     last = live.last
+    if app:
+        return _live_details(live, score, lang, settings, health, app)
     counts = {k: sum(e["ots"] == k for e in live.entries) for k in ("bitcoin", "pending", "missing")}
     alarm = (
         f'<span class="alarm-on">{_e(t("tr.on", lang))}</span>'
@@ -510,7 +518,17 @@ def _live_section(live: LiveRecord, score: dict, threshold: float, lang: str, se
     }
     if len(live.entries) >= 2:
         out.append(_timeline(f"live-{lang}", daily, score.get("episodes", []), threshold, lang))
+    return "".join(out) + _live_details(live, score, lang, settings, health)
 
+
+def _live_details(live: LiveRecord, score: dict, lang: str, settings: dict, health: dict, app: bool = False) -> str:
+    """Live episodes, alarms and the table of every published day."""
+    out = []
+    if app:
+        out.append(f'<h2><span class="badge live">{_e(t("tr.badge.live", lang))}</span>{_e(t("tr.app.details", lang))}</h2>')
+        if live.problems:
+            out.append('<div class="notice">' + "<br>".join(_e(p) for p in live.problems) + "</div>")
+        out.append(_degraded(live, health, lang))
     out.append(f"<h3>{_e(t('tr.live.crises', lang))}</h3>")
     if score.get("unscored"):
         out.append(_note(t("tr.live.unscored", lang), "card"))
@@ -1081,6 +1099,7 @@ def render(
     health: dict | None = None,
     board: dict | None = None,
     challengers: dict | None = None,
+    app: bool = False,
 ) -> str:
     """The whole page in `lang` (fr or en). `switch`: link to the other language's page (not inside the app).
     `theme`: "light" or "dark" to force it (the app); None follows the reader's system.
@@ -1088,25 +1107,31 @@ def render(
     `versions`: every backtest record (list_backtests), shown with the days the published model changed.
     `board`: every published region's latest day (publish/board.py); `challengers`: the challenger scorecard.
     Either one is left out of the page when None.
+    `app`: the detail part shown under the app's Track record tab: no brand header, no bulletin (the dashboard
+    tab), no regions (the global board tab), no live headline figures or chart (the tab draws them).
     """
     repo = settings["publish"].get("repository_url", "").rstrip("/")
     other = "fr" if lang == "en" else "en"
     board_html = _board_section(board, lang)
     challengers_html = _challengers_section(challengers, repo, lang) if challengers is not None or board is not None else ""
-    sections = ["bulletin"] + (["board"] if board_html else []) + ["live", "verify"]
+    if app:
+        board_html = ""
+    sections = ([] if app else ["bulletin"]) + (["board"] if board_html else []) + ["live", "verify"]
     sections += (["challengers"] if challengers_html else []) + ["backtest", "method"]
     body = [
-        '<header><div class="top">'
+        ""
+        if app
+        else '<header><div class="top">'
         f'<div class="brand"><span class="mark" aria-hidden="true">V</span><h1>{_e(t("tr.title", lang))}</h1></div>'
         + (f'<a href="{LANGS[other]}" hreflang="{other}">{_e(t("tr.lang_switch", lang))}</a>' if switch else "")
         + "</div>"
         f'<p class="muted">{_e(t("tr.subtitle", lang))}</p>'
         f'<p class="small muted">{_e(t("disclaimer", lang))} {_e(t("tr.no_signal", lang))}</p></header>',
         _nav(lang, sections),
-        _bulletin_section(live, score, bt, board, challengers, settings, lang),
+        "" if app else _bulletin_section(live, score, bt, board, challengers, settings, lang),
         f'<section id="board">{board_html}</section>' if board_html else "",
         '<section id="live">'
-        + _live_section(live, score, settings["validation"]["stress_probability_threshold"], lang, settings, health or {})
+        + _live_section(live, score, settings["validation"]["stress_probability_threshold"], lang, settings, health or {}, app)
         + "</section>",
         f'<section id="verify">{_verify_section(live, lang)}</section>',
         f'<section id="challengers">{challengers_html}</section>' if challengers_html else "",
@@ -1193,8 +1218,11 @@ def build_site(pipeline, records_dir: Path, out_dir: Path | None = None) -> dict
     return {"backtest": path, "backtest_written": written, "pages": pages, "live": live, "score": score}
 
 
-def page_html(pipeline, records_dir: Path, lang: str, theme: str | None = None) -> str:
-    """The page for the app, written nowhere: the recorded backtest of this configuration, or one computed now."""
+def page_html(pipeline, records_dir: Path, lang: str, theme: str | None = None, app: bool = True) -> str:
+    """The page for the app, written nowhere: the recorded backtest of this configuration, or one computed now.
+
+    `app`: only the details under the app's own headline and history (see render); False gives the whole public page.
+    """
     found = find_backtest(records_dir, pipeline.settings)
     if found:
         bt, meta = found[1], _meta(found[0], records_dir)
@@ -1215,6 +1243,7 @@ def page_html(pipeline, records_dir: Path, lang: str, theme: str | None = None) 
         health=_health.read_records(records_dir),
         board=_board.board(pipeline.settings, records_dir),
         challengers=_board.read_scorecard(pipeline.settings, records_dir),
+        app=app,
     )
 
 
