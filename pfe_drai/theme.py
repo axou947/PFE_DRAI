@@ -208,3 +208,61 @@ def style_figure(fig, theme: Theme, height: int = 320, **kw):
     fig.update_xaxes(gridcolor=theme.grid, zeroline=False, linecolor=theme.grid, tickfont=dict(color=theme.muted))
     fig.update_yaxes(gridcolor=theme.grid, zeroline=False, linecolor=theme.grid, tickfont=dict(color=theme.muted))
     return fig
+
+
+def band(
+    x0,
+    x1,
+    fillcolor: str,
+    opacity: float,
+    line_width: float = 0,
+    line_color: str | None = None,
+    layer: str | None = None,
+    label: str | None = None,
+    label_font: dict | None = None,
+) -> dict:
+    """One shaded vertical band (what `fig.add_vrect` draws), to hand to `add_bands` with the others."""
+    shape = dict(
+        type="rect",
+        xref="x",
+        yref="y domain",
+        x0=x0,
+        x1=x1,
+        y0=0,
+        y1=1,
+        fillcolor=fillcolor,
+        opacity=opacity,
+        line=dict(width=line_width, color=line_color),
+    )
+    if layer:
+        shape["layer"] = layer
+    return {"shape": shape, "label": label, "font": label_font}
+
+
+def add_bands(fig, bands) -> None:
+    """Add every band in one layout update.
+
+    `fig.add_vrect` copies and re-validates all the shapes already on the figure at each call, so a loop of them costs
+    the square of their number: on 20 years of real data the regime timeline alone has hundreds of bands, which made
+    each click of the app wait for seconds. One update validates each band once.
+    """
+    bands = list(bands)
+    if not bands:
+        return
+    shapes = [*fig.layout.shapes, *(b["shape"] for b in bands)]
+    labels = [
+        dict(
+            x=b["shape"]["x0"],
+            xref="x",
+            y=1,
+            yref="y domain",
+            text=b["label"],
+            showarrow=False,
+            xanchor="left",
+            yanchor="top",
+            font=b["font"] or {},
+        )
+        for b in bands
+        if b["label"]
+    ]
+    fig.update_layout(shapes=shapes, annotations=[*fig.layout.annotations, *labels] if labels else fig.layout.annotations)
