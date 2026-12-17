@@ -29,6 +29,9 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["pfe_drai*"]
 
+[tool.setuptools.package-data]
+"pfe_drai.reporting" = ["fonts/*"]
+
 [tool.ruff]
 line-length = 130
 extend-exclude = [".venv"]

@@ -2,8 +2,9 @@
 
 status     current regime and probabilities
 backtest   walk-forward metrics for every model
-report     committee note (md, html or pdf)
-pack       full risk-committee pack: regime and alarm, stress tests in % and euros, live track record, decisions (docs/PACK.md)
+report     risk committee note: summary, regime, drivers, market dashboard, alarm, stress tests, reliability, decisions
+           (md by default, html or pdf; --fund, --aum in M€; docs/PACK.md)
+pack       the same committee note, PDF by default
 publish    write today's track record entry (real data only) and its data-health record
 health     is the daily job healthy? record, calendar, timestamps, source freshness (live data); exit 0 ok, 1 warning, 2 failure
 notify     message when the published alarm or regime changed; --dry-run prints it, --test sends a test (docs/ALERTS.md)
@@ -160,19 +161,8 @@ def cmd_calibration(args):
 
 
 def cmd_report(args):
-    from .reporting import build_note, to_html, to_markdown, to_pdf
-
-    note = build_note(_pipeline(args), args.lang, args.model)
-    out = Path(args.out or f"note-{args.lang}.{args.format}")
-    if args.format == "pdf":
-        out.write_bytes(to_pdf(note))
-    else:
-        out.write_text(to_markdown(note) if args.format == "md" else to_html(note), encoding="utf-8")
-    print(out)
-
-
-def cmd_pack(args):
-    from .reporting import build_pack, to_pack_html, to_pack_pdf
+    """The risk committee note (docs/PACK.md); `report` and `pack` build the same document."""
+    from .reporting import build_pack, to_pack_html, to_pack_markdown, to_pack_pdf
     from .scenarios import load_funds
 
     p = _pipeline(args)
@@ -183,12 +173,16 @@ def cmd_pack(args):
         sys.exit("--aum is the fund's assets in millions of euros: a positive number")
     aum = None if args.aum is None else args.aum * 1e6
     pack = build_pack(p, args.lang, args.model, fund=funds[args.fund], aum=aum)
-    out = Path(args.out or f"dossier-comite-{args.lang}.{args.format}")
+    stem = "note-comite" if args.lang == "fr" else "committee-note"
+    out = Path(args.out or f"{stem}-{args.lang}.{args.format}")
     if args.format == "pdf":
         out.write_bytes(to_pack_pdf(pack))
     else:
-        out.write_text(to_pack_html(pack), encoding="utf-8")
+        out.write_text(to_pack_markdown(pack) if args.format == "md" else to_pack_html(pack), encoding="utf-8")
     print(out)
+
+
+cmd_pack = cmd_report
 
 
 def cmd_publish(args):
@@ -1029,16 +1023,13 @@ def main(argv=None):
         if name == "scenarios":
             sp.add_argument("--fund", default="balanced", help="model fund from config/funds.yaml (default: balanced)")
             sp.add_argument("--portfolio", help="your own weights as CSV (docs/PORTFOLIO.md); read in memory, never stored")
-        if name == "report":
-            sp.add_argument("--format", default="md", choices=["md", "html", "pdf"])
+        if name in ("report", "pack"):
+            sp.add_argument("--fund", default="balanced", help="model fund from config/funds.yaml (default: balanced)")
+            sp.add_argument("--aum", type=float, help="fund assets in millions of euros: impacts then also in euros")
+            sp.add_argument("--format", default="md" if name == "report" else "pdf", choices=["pdf", "html", "md"])
             sp.add_argument("--out")
         if name == "app":
             sp.add_argument("--offline", action="store_true", help="never download: the last saved data (docs/FAST_START.md)")
-        if name == "pack":
-            sp.add_argument("--fund", default="balanced", help="model fund from config/funds.yaml (default: balanced)")
-            sp.add_argument("--aum", type=float, help="fund assets in millions of euros: impacts then also in euros")
-            sp.add_argument("--format", default="pdf", choices=["pdf", "html"])
-            sp.add_argument("--out")
         if name == "health":
             sp.add_argument("--json", action="store_true", help="the report as JSON")
             sp.add_argument(
