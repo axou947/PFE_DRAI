@@ -393,3 +393,52 @@ def test_storm_replay_reads_the_published_days_around_the_storm(settings, tmp_pa
     assert [e["date"] for e in win] == ["2026-11-18", "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24"]
     assert replay.first_alarm(win, "2026-11-20")["date"] == "2026-11-19"
     assert replay.live_episodes(None) == []
+
+
+def test_history_journal_lists_every_change_between_published_evenings():
+    from pfe_drai.publish import history
+    from pfe_drai.publish.record import LiveRecord
+
+    def day(d, regime, on, version="v2.2"):
+        return {"date": d, "regime": regime, "alarm_on": on, "p_stress": 0.1, "model_version": version}
+
+    live = LiveRecord(
+        entries=[
+            day("2026-10-01", "expansion", False),
+            day("2026-10-02", "expansion", True),
+            day("2026-10-05", "stress", True),
+            {"date": "2026-10-06", "regime": "stress", "alarm_on": None, "p_stress": None},  # file missing: no change
+            day("2026-10-07", "stress", False, "v2.3"),
+            day("2026-10-08", "expansion", False, "v2.3"),
+        ]
+    )
+    kinds = [(e["date"], e["kind"], e["before"], e["after"]) for e in history.events(live)]
+    assert kinds == [
+        ("2026-10-01", "first", None, "expansion"),
+        ("2026-10-02", "alarm_on", None, None),
+        ("2026-10-05", "regime", "expansion", "stress"),
+        ("2026-10-07", "version", "v2.2", "v2.3"),
+        ("2026-10-07", "alarm_off", None, None),
+        ("2026-10-08", "regime", "stress", "expansion"),
+    ]
+    assert [(s["regime"], s["start"], s["end"], s["days"]) for s in history.spells(live)] == [
+        ("expansion", "2026-10-01", "2026-10-02", 2),
+        ("stress", "2026-10-05", "2026-10-07", 2),
+        ("expansion", "2026-10-08", "2026-10-08", 1),
+    ]
+    assert history.alarm_spells(live) == [{"start": "2026-10-02", "end": "2026-10-05", "days": 2, "ongoing": False}]
+
+
+def test_app_part_of_the_page_has_no_bulletin_or_header(settings, tmp_path):
+    """Inside the app the Track record tab shows its own history: the page under it starts at the details."""
+    s = _settings(settings)
+    days = pd.bdate_range("2026-10-01", periods=3)
+    _publish_days(s, tmp_path, days, alarm_on=days[2:])
+    live = read_live(tmp_path)
+    full = render(live, {"unscored": True}, None, {}, s, "fr", switch=False)
+    app = render(live, {"unscored": True}, None, {}, s, "fr", switch=False, app=True)
+    assert 'id="bulletin"' in full and "<header>" in full
+    assert 'id="bulletin"' not in app and "<header>" not in app and 'href="#bulletin"' not in app
+    assert 'id="live"' in app and "Détail : épisodes, alarmes et jours publiés" in app
+    assert 'id="backtest"' in app and 'id="method"' in app
+    assert 'class="tiles"' not in app.split('id="live"')[1].split("</section>")[0]  # the tab draws the figures

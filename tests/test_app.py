@@ -173,3 +173,14 @@ def test_app_says_where_the_data_comes_from_and_opens_offline(monkeypatch, tmp_p
     assert not any(b.label == "Retélécharger les données" for b in offline.sidebar.button)
     st.cache_resource.clear()  # leave no pipeline read from the temporary copy to the next tests
     st.cache_data.clear()
+
+
+def test_track_record_tab_opens_on_the_publication_history():
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    assert not at.exception
+    assert "Historique des publications · États-Unis" in {h.value for h in at.subheader}
+    kpis = next(m.value for m in at.markdown if "Chaîne SHA-256" in m.value)
+    assert "Jours publiés" in kpis and "Régime publié" in kpis
+    journal = next(d.value for d in at.dataframe if "Événement" in d.value.columns)
+    assert journal["Événement"].iloc[-1].startswith("Première publication")  # newest first, back to the first day

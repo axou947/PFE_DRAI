@@ -3,8 +3,14 @@
 One page, in English (`track_record/index.html`) and French (`track_record/fr.html`), that shows
 every stress alarm and every detection delay: the proof the re-audit asks for ("publish every
 latency"; a track record externally timestamped, not dated by git). It is built by the daily
-"Publish regime" job, committed next to the records it reads, and the same page is the
-**Track record** tab of the app.
+"Publish regime" job, committed next to the records it reads.
+
+In the app, the **Track record** tab opens on the publication history of the selected region (US, UK, Japan,
+EM): headline figures, a chart of P(stress) as published each evening over the published regime with the alarm
+days marked, and a change log (regime changes, alarm switched on or off, model version), newest first, all read
+from the published files (`pfe_drai/publish/history.py`). For the US, the details of the page follow (episodes,
+alarms, every published day, verification, challengers, backtest, method) without its header and bulletin, which
+the Dashboard and Global board tabs already show. The download button gives the full public page.
 
 ## What it shows, and what it keeps apart
 

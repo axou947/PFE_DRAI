@@ -25,6 +25,7 @@ from pfe_drai.outlook import outlook as regime_outlook  # noqa: E402
 from pfe_drai.outlook import sentences as outlook_sentences  # noqa: E402
 from pfe_drai.pipeline import Pipeline  # noqa: E402
 from pfe_drai.publish import board as global_board  # noqa: E402
+from pfe_drai.publish import history as record_history  # noqa: E402
 from pfe_drai.publish import replay as storm_replay  # noqa: E402
 from pfe_drai.publish.page import EXPERIMENTAL, WEATHER_ICON, page_html  # noqa: E402
 from pfe_drai.publish.record import read_live  # noqa: E402
@@ -115,14 +116,15 @@ def get_world_link(provider: str, offline: bool = False):
 
 
 @st.cache_data(show_spinner=False)
-def get_track_record_page(provider: str, lang: str, files: tuple, theme: str, mode: str = "daily") -> str:
-    """The public track-record page (docs/TRACK_RECORD.md), rebuilt when a file of track_record/ changes.
+def get_track_record_page(provider: str, lang: str, files: tuple, theme: str, mode: str = "daily", full: bool = False) -> str:
+    """The track-record details under the tab's history (docs/TRACK_RECORD.md), rebuilt when a file of track_record/
+    changes; `full`: the whole public page, for the download.
 
     Built on the configured settings, not on the sidebar threshold: the record is frozen.
     """
     us_settings = load_settings(overrides={"data": {"provider": provider}})
     frozen = get_pipeline(provider, "us", mode).with_settings(us_settings)  # the US record
-    return page_html(frozen, resolve(settings["publish"]["dir"]), lang, theme)
+    return page_html(frozen, resolve(settings["publish"]["dir"]), lang, theme, app=not full)
 
 
 # No Plotly toolbar over the charts: the committee reads them, it does not edit them.
@@ -1511,27 +1513,175 @@ with tab_board:
             width="stretch",
         )
 
+
 # ================================================================ TRACK RECORD
+def track_record_history(folder: Path, threshold: float) -> None:
+    """What was published each evening since the first day: headline figures, the history chart and the journal of
+    changes. Read from the published files only (publish/history.py): nothing is recomputed."""
+    live = read_live(folder)
+    if not live.entries:
+        st.info(t("tr.app.empty", lang))
+        return
+    last = live.last
+    spells, alarms = record_history.spells(live), record_history.alarm_spells(live)
+    st.subheader(t("tr.app.title", lang, zone=t(f"region.{zone}", lang)))
+    st.caption(t("tr.app.intro", lang, start=fmt_date(live.first, lang), end=fmt_date(last["date"], lang)))
+
+    def wx(r):  # weather name always next to the regime name
+        return f"{t(f'weather.{r}', lang)} ({reg(r)})" if r else "–"
+
+    current = spells[-1] if spells else None
+    stamped = sum(e["ots"] == "bitcoin" for e in live.entries)
+    r = last.get("regime")
+    if last.get("alarm_on"):
+        alarm_v = f'<span style="color:#d6453d">{t("tr.on", lang)}</span>'
+        alarm_s = t("tr.app.alarm_since", lang, date=fmt_date(last.get("alarm_since") or alarms[-1]["start"], lang))
+    else:
+        alarm_v, alarm_s = t("tr.off", lang), t("tr.app.alarm_count", lang, n=len(alarms))
+    kpis = [
+        (t("tr.live.days", lang), str(len(live.entries)), t("tr.live.since", lang, date=fmt_date(live.first, lang))),
+        (
+            t("tr.app.regime_now", lang),
+            f"{WEATHER_ICON.get(r, '')} {t(f'weather.{r}', lang)}" if r else "–",
+            t("tr.app.regime_since", lang, regime=reg(r), date=fmt_date(current["start"], lang), n=current["days"])
+            if current
+            else "",
+        ),
+        (t("tr.lg.alarm", lang), alarm_v, alarm_s),
+        (
+            t("tr.app.integrity", lang),
+            t("tr.app.chain_ok", lang) if live.chain_ok else t("tr.app.chain_broken", lang, n=len(live.problems)),
+            t("tr.app.ots", lang, n=stamped, total=len(live.entries)),
+        ),
+    ]
+    st.markdown(
+        '<div class="vg-kpis">'
+        + "".join(
+            f'<div class="vg-card vg-kpi"><div class="k">{k}</div><div class="v">{v}</div><div class="s">{sub}</div></div>'
+            for k, v, sub in kpis
+        )
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+    if live.problems:
+        st.error("  \n".join(live.problems))
+
+    # The history: P(stress) as published each evening over the published regime, alarm days marked on top.
+    days = [e for e in live.entries if e.get("alarm_on") is not None]
+    dates = pd.to_datetime([e["date"] for e in days])
+    fig = go.Figure()
+    for sp in spells:
+        fig.add_vrect(
+            x0=pd.Timestamp(sp["start"]) - pd.Timedelta(hours=12),
+            x1=pd.Timestamp(sp["end"]) + pd.Timedelta(hours=12),
+            fillcolor=colors[sp["regime"]],
+            opacity=0.28 if dark else 0.16,
+            line_width=0,
+            layer="below",
+        )
+    for r in regimes:  # legend entries for the regime bands that appear
+        if any(sp["regime"] == r for sp in spells):
+            fig.add_trace(
+                go.Scatter(
+                    x=[None],
+                    y=[None],
+                    mode="markers",
+                    marker=dict(size=11, symbol="square", color=colors[r]),
+                    name=wx(r),
+                    showlegend=True,
+                )
+            )
+    fig.add_trace(
+        go.Scatter(
+            x=dates,
+            y=[e.get("p_stress") for e in days],
+            mode="lines+markers",
+            line=dict(color=theme.text, width=2),
+            marker=dict(size=5),
+            name=t("tr.lg.p", lang),
+            customdata=[[wx(e.get("regime")), t("tr.on", lang) if e["alarm_on"] else t("tr.off", lang)] for e in days],
+            hovertemplate="%{x|%d/%m/%Y}<br>%{customdata[0]}<br>P(stress) %{y:.0%}<br>"
+            + t("tr.lg.alarm", lang)
+            + " : %{customdata[1]}<extra></extra>",
+        )
+    )
+    on = [d for d, e in zip(dates, days, strict=True) if e["alarm_on"]]
+    if on:
+        fig.add_trace(
+            go.Scatter(
+                x=on,
+                y=[1.04] * len(on),
+                mode="markers",
+                marker=dict(symbol="square", size=7, color="#d6453d"),
+                name=t("tr.app.alarm_days", lang),
+                hoverinfo="skip",
+            )
+        )
+    fig.add_hline(
+        y=threshold,
+        line=dict(color=MUTED, dash="dash", width=1),
+        annotation_text=t("tr.app.threshold", lang, thr=fmt_pct(threshold, lang)),
+        annotation_position="top left",
+        annotation_font_color=MUTED,
+    )
+    base_layout(
+        fig,
+        360,
+        yaxis=dict(range=[0, 1.08], tickformat=".0%"),
+        xaxis=dict(type="date", tickformat="%d/%m"),
+        hovermode="x unified",
+    )
+    fig.update_layout(legend=dict(y=-0.2))
+    st.plotly_chart(fig, width="stretch", config=CHART_CONFIG)
+
+    # The journal: every change between two published evenings, newest first.
+    st.markdown(f"**{t('tr.app.journal', lang)}**")
+    st.caption(t("tr.app.journal_help", lang))
+    rows = []
+    for ev in reversed(record_history.events(live)):
+        what = t(
+            f"tr.ev.{ev['kind']}",
+            lang,
+            before=wx(ev["before"]) if ev["kind"] != "version" else ev["before"] or "–",
+            after=wx(ev["after"]) if ev["kind"] != "version" else ev["after"] or "–",
+        )
+        rows.append(
+            {
+                t("tr.col.date", lang): fmt_date(ev["date"], lang),
+                t("tr.app.event", lang): what,
+                t("tr.app.p_evening", lang): fmt_pct(ev["p_stress"], lang) if ev["p_stress"] is not None else "–",
+            }
+        )
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
+
 with tab_track:
-    region_index = resolve(load_settings(region=zone)["publish"]["dir"]) / "index.csv"
-    if zone != "us" and region_index.exists():
-        # A region that passed its rule (docs/REGIONS.md): its own hash-chained days, newest first.
-        st.caption(t("region.record", lang))
-        st.dataframe(pd.read_csv(region_index).iloc[::-1], hide_index=True, width="stretch")
-    elif zone != "us":
+    folder = resolve(load_settings(region=zone)["publish"]["dir"])
+    threshold = load_settings(region=zone)["validation"]["stress_probability_threshold"]
+    if zone != "us" and not (folder / "index.csv").exists():
         st.info(t("region.no_record", lang))
     else:
-        records = resolve(settings["publish"]["dir"])
-        files = tuple(sorted((p.name, p.stat().st_mtime_ns) for p in records.rglob("*.json*")))
+        track_record_history(folder, threshold)
+    if zone != "us" and (folder / "index.csv").exists():
+        # A region that passed its rule (docs/REGIONS.md): its own hash-chained days, newest first.
+        with st.expander(t("tr.app.all_days", lang)):
+            st.caption(t("region.record", lang))
+            st.dataframe(pd.read_csv(folder / "index.csv").iloc[::-1], hide_index=True, width="stretch")
+    elif zone == "us":
+        files = tuple(sorted((p.name, p.stat().st_mtime_ns) for p in folder.rglob("*.json*")))
         try:
             with st.spinner(t("app.loading", lang)):
                 page = get_track_record_page(provider, lang, files, theme.name, load_mode)
         except Exception as exc:  # noqa: BLE001 - show the reason, keep the other tabs working
             st.error(f"{type(exc).__name__}: {exc}")
         else:
-            st.caption(t("tr.app_help", lang, url=settings["publish"].get("pages_url", "")))
-            st.download_button(f"{t('app.download', lang)} HTML", page, f"track-record-{lang}.html", "text/html")
-            components.html(page, height=2600, scrolling=True)
+            components.html(page, height=2200, scrolling=True)
+            st.download_button(
+                t("tr.app.download", lang),
+                get_track_record_page(provider, lang, files, theme.name, load_mode, full=True),
+                f"track-record-{lang}.html",
+                "text/html",
+            )
 
 # ================================================================ ALERTS
 if "alerts" in tabs:
