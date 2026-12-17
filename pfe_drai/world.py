@@ -105,7 +105,10 @@ def _cached(settings, source, end, fetch, offline=False):
             return pd.DataFrame(), {"all": f"offline: no saved {source} download yet"}
         return pd.read_pickle(kept[-1])
     if path.exists():
-        return pd.read_pickle(path)
+        try:
+            return pd.read_pickle(path)
+        except Exception:  # noqa: BLE001 - written by another pandas version, or cut off: download again
+            pass
     prices, errors = fetch()
     if not errors:
         folder.mkdir(parents=True, exist_ok=True)

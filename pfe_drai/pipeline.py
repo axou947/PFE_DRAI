@@ -9,6 +9,7 @@ import json
 import pickle
 from dataclasses import dataclass, field
 from functools import cached_property
+from pathlib import Path
 
 import pandas as pd
 
@@ -66,6 +67,20 @@ class State:
             "data_provider": self.data_provider,
             "is_live_data": self.is_live_data,
         }
+
+
+def _read_cache(path: Path) -> pd.DataFrame | None:
+    """A cached result, or None to recompute it.
+
+    A copy written by another pandas version (after `pip install -U`) or cut off mid-write cannot be read back:
+    it is recomputed and overwritten instead of stopping the app.
+    """
+    if not path.exists():
+        return None
+    try:
+        return pickle.loads(path.read_bytes())
+    except Exception:  # noqa: BLE001 - any unreadable copy is as good as none
+        return None
 
 
 class Pipeline:
@@ -232,9 +247,8 @@ class Pipeline:
             memo[(model, warmup)] = self.probabilities(model, combined.warmup).loc[self.backtest_start :]
             return memo[(model, warmup)]
         path = resolve(self.settings["data"]["cache_dir"]) / "models" / f"{model}-{self._cache_key(model, warmup)}.pkl"
-        if self.use_cache and path.exists():
-            probs = pickle.loads(path.read_bytes())
-        else:
+        probs = _read_cache(path) if self.use_cache else None
+        if probs is None:
             needs_market = get_model(model, self.settings).inputs == "market"
             probs = walk_forward(
                 model,
@@ -248,7 +262,9 @@ class Pipeline:
             )
             if self.use_cache:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(pickle.dumps(probs))
+                tmp = path.with_suffix(".tmp")
+                tmp.write_bytes(pickle.dumps(probs))
+                tmp.replace(path)  # never leave a half-written copy behind
         memo[(model, warmup)] = probs
         return probs
 

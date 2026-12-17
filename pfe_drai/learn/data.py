@@ -96,7 +96,10 @@ def _cached(settings, end, fetch_all):
     folder = resolve(settings["data"]["cache_dir"]) / "learn"
     path = folder / f"fred-{end.date()}.pkl"
     if path.exists():
-        return pd.read_pickle(path)
+        try:
+            return pd.read_pickle(path)
+        except Exception:  # noqa: BLE001 - written by another pandas version, or cut off: download again
+            pass
     data, errors = fetch_all()
     result = (data, True, errors)
     if not errors:

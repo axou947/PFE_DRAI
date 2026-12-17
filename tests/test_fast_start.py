@@ -132,3 +132,19 @@ def test_learn_offline_reads_the_newest_saved_day_or_says_so(settings, tmp_path)
     pd.to_pickle(({"DGS10": pd.Series([4.0])}, True, {}), folder / "fred-2026-12-14.pkl")
     data, live, errors = learn.fetch(s, "fred", offline=True)
     assert live and errors == {} and data["DGS10"].iloc[0] == 4.0
+
+
+def test_an_unreadable_model_cache_is_recomputed_instead_of_crashing(tmp_path):
+    # A cache pickled by another pandas version (Henry's PC after an upgrade) raised in the app's expert mode.
+    from pfe_drai.config import load_settings
+    from pfe_drai.pipeline import Pipeline
+
+    settings = load_settings(overrides={"data": {"provider": "synthetic", "cache_dir": str(tmp_path)}})
+    first = Pipeline(settings).probabilities("gbm")
+    cached = list((tmp_path / "models").glob("gbm-*.pkl"))
+    assert cached
+    for p in cached:
+        p.write_bytes(b"not a pickle any pandas can read")
+    again = Pipeline(settings).probabilities("gbm")
+    assert again.equals(first)
+    assert all(p.read_bytes()[:1] == b"\x80" for p in cached)  # rewritten as a fresh pickle
