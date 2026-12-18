@@ -1178,5 +1178,7 @@
   "cn.gl.z": "Écart normalisé (z)",
   "cn.gl.z.d": "Distance d'un indicateur à sa moyenne historique (fenêtre croissante, sans donnée future), en écarts-types, bornée pour limiter l'effet des valeurs extrêmes.",
   "cn.unit.pt": "pt",
-  "pack.download_md": "Texte (Markdown)"
+  "pack.download_md": "Texte (Markdown)",
+  "cn.definition": "Définition du régime {regime} : {desc}",
+  "regime.definition": "Définition : {desc}"
 }

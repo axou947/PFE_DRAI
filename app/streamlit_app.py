@@ -290,7 +290,7 @@ with tab_dash:
             <div class="wx"><span class="icon" aria-hidden="true">{WEATHER_ICON.get(state.regime, "")}</span>
             <div><div class="name">{t(f"weather.{state.regime}", lang)}{exp_badge}</div>
             <div class="reg">{t("bul.regime", lang, regime=reg(state.regime), prob=fmt_pct(p_now, lang))}</div></div></div>
-            <p class="desc">{t(f"regime.{state.regime}.desc", lang)}</p>
+            <p class="desc">{t("regime.definition", lang, desc=t(f"regime.{state.regime}.desc", lang))}</p>
             <div class="vg-signal{signal_cls}"><div class="head">{signal_head}</div>
             <div class="sub">{p_stress_line}</div></div></div>""",
             unsafe_allow_html=True,

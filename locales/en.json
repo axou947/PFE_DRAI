@@ -1178,5 +1178,7 @@
   "cn.gl.z": "z-score",
   "cn.gl.z.d": "Distance of an input to its historical mean (expanding window, no future data), in standard deviations, capped to limit the effect of extreme values.",
   "cn.unit.pt": "pt",
-  "pack.download_md": "Text (Markdown)"
+  "pack.download_md": "Text (Markdown)",
+  "cn.definition": "{regime} regime definition: {desc}",
+  "regime.definition": "Definition: {desc}"
 }

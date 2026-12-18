@@ -480,7 +480,10 @@ def text(pack: dict) -> dict:
         )
     )
     words = sentences(exp, lang)
+    if words["model"]:  # the model shows a regime the rule does not give on today's scores: say it up front
+        km.insert(1, words["model"])
     km.append(words["nearest"])
+    regime_text = " ".join(x for x in (note["summary"], words["rule"], words["model"]) if x)
     if worst_i is not None:
         loss = pack["totals"][worst_i]
         eur = f" ({_money(loss, pack)})" if pack["aum"] else ""
@@ -632,6 +635,7 @@ def text(pack: dict) -> dict:
         ],
         "kpis": kpis,
         "key": km,
+        "regime_text": regime_text,
         "dims": dim_rows,
         "outlook": outlook_lines,
         "outlook_caveat": o["caveat"],
@@ -1017,7 +1021,7 @@ def to_pack_html(pack: dict) -> str:
     # 1. regime
     parts += [
         f"<h2>{e(t('cn.s.regime', lang))}</h2>",
-        f"<p>{e(note['summary'])} {e(note['regime_desc'])}</p>",
+        f"<p>{e(x['regime_text'])}</p><p class='small'>{e(note['regime_desc'])}</p>",
         f"<h3>{e(t('cn.chart.probs', lang))}</h3>",
         figure("probs", t("cn.chart.probs_help", lang, model=t(f"model.{pack['model']}", lang))),
         f"<h3>{e(t('cn.chart.equity', lang))}</h3>",
@@ -1167,7 +1171,7 @@ def to_pack_markdown(pack: dict) -> str:
     lines += ["", f"**{t('cn.key', lang)}**", ""] + [f"{i}. {k}" for i, k in enumerate(x["key"], start=1)]
     lines += ["", f"**{t('bul.committee', lang)}**", ""] + [f"- {p}" for p in pack["points"]]
     lines += ["", f"_{t('bul.not_advice', lang)}_", ""]
-    lines += [f"## {t('cn.s.regime', lang)}", "", f"{note['summary']} {note['regime_desc']}", ""]
+    lines += [f"## {t('cn.s.regime', lang)}", "", x["regime_text"], "", f"_{note['regime_desc']}_", ""]
     lines += table(
         [t(f"cn.col.{c}", lang) for c in ("dimension", "score", "week", "month", "threshold", "gap", "status")],
         x["dims"],
@@ -1487,7 +1491,8 @@ def to_pack_pdf(pack: dict) -> bytes:
     # ---- 1. regime
     pdf.add_page()
     h2(t("cn.s.regime", lang))
-    para(f"{note['summary']} {note['regime_desc']}", 9.0)
+    para(x["regime_text"], 9.0)
+    para(note["regime_desc"], 8.2, color=GREY)
     h3(t("cn.chart.probs", lang), 70)
     svg("probs")
     caption(t("cn.chart.probs_help", lang, model=t(f"model.{pack['model']}", lang)))

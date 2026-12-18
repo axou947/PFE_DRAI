@@ -105,7 +105,9 @@ def build_note(
             regime=reg(state.regime),
             prob=fmt_pct(state.probabilities[state.regime], lang),
         ),
-        "regime_desc": t(f"regime.{state.regime}.desc", lang),
+        # The regime's general definition, labelled as such: today's scores need not match it (the model can display a
+        # regime that the rule, applied to today's scores alone, does not give; the explanation says so).
+        "regime_desc": t("cn.definition", lang, regime=reg(state.regime), desc=t(f"regime.{state.regime}.desc", lang)),
         "early": t("note.early", lang, prob=fmt_pct(state.early_warning["stress"], lang)) if state.early_warning else "",
         "alarm": t(
             "note.alarm_on" if state.alarm["on"] else "note.alarm_off",
