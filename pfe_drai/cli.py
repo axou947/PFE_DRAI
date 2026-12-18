@@ -16,6 +16,7 @@ explain    why the regime: contributions to each score, what would flip the rule
 scenarios  impact of each historical scenario on a model fund or on your own portfolio CSV (--portfolio, docs/PORTFOLIO.md)
 outlook    how long this regime's spells lasted before, how long this one has run, what came next (base rates, docs/OUTLOOK.md)
 holdout    pre-registered holdout of the onset detector, before the out-of-sample period
+hide-crisis  hide-a-crisis test: each crisis left out of every fit (docs/HIDDEN_CRISIS.md)
 calibration  is P(stress) a probability? v2 against the calibrated version (docs/CALIBRATION.md)
 slowdown   is Slowdown a real regime? growth score before/after against an outside reference (docs/SLOWDOWN.md)
 overheating  inflation score, one vote per input against one vote per source, against core PCE (docs/INFLATION.md)
@@ -517,6 +518,44 @@ def cmd_holdout(args):
         print(f"\nSelected by the pre-registered rule: {res.rows.loc[res.chosen, 'candidate']}")
 
 
+def cmd_hidden(args):
+    """Hide-a-crisis test (docs/HIDDEN_CRISIS.md): latency of each crisis with it left out of every fit."""
+    import pandas as pd
+
+    from .validation.hidden import decide, run_hidden
+
+    p = _pipeline(args)
+    res = run_hidden(p)
+    data = "real" if res.is_live else "SIMULATED"
+    print(f"Hide-a-crisis test ({data} data, provider {res.provider}), out-of-sample from {p.backtest_start.date()}.")
+    print("\nPart A: each out-of-sample episode left out of every training window (business days; - = missed)")
+    print(f"{'start':<12} {'max dd':>7} {'published':>10} {'hidden':>7} {'days hidden':>12}")
+    fmt = lambda v: "-" if v is None or pd.isna(v) else f"{int(v):+d}"  # noqa: E731
+    for _, r in res.part_a.iterrows():
+        cells = f"{fmt(r['baseline']):>10} {fmt(r['hidden']):>7} {r['hidden_days']:>12}"
+        print(f"{r['start'].date()!s:<12} {r['max_drawdown']:>7.1%} {cells}")
+    b = res.baseline_eval
+    print(
+        f"\nPublished walk-forward: {b['detected']}/{b['n_episodes']} detected, median latency (all) "
+        f"{b['median_latency_all']:.1f}, {b['false_positives_per_year']:.2f} false positives/yr"
+    )
+    if res.part_b is not None:
+        e, r = res.part_b_episode, res.part_b
+        print(
+            f"\nPart B: training episode {e.start.date()} (max drawdown {e.max_drawdown:.1%}) left out of every window"
+        )
+        print(
+            f"  {r['detected']}/{r['n_episodes']} detected, median latency (all) {r['median_latency_all']:.1f}, "
+            f"{r['false_positives_per_year']:.2f} false positives/yr, {r['false_alarm_share']:.1%} of calm days in false alarm"
+        )
+        print(f"{'start':<12} {'latency':>8}")
+        for _, row in r["episodes"].iterrows():
+            print(f"{row['start'].date()!s:<12} {fmt(row['latency_days']):>8}")
+    d = decide(res, p.settings)
+    word = lambda ok: "n/a" if ok is None else ("PASS" if ok else "FAIL")  # noqa: E731
+    print(f"\nPre-registered rule: part A {word(d['part_a'])}, part B {word(d['part_b'])} -> {word(d['passed'])}")
+
+
 def _print_detection(runs: list[dict]) -> None:
     """Detection and calibration of a before/after run side by side, then every episode's latency."""
     det = [
@@ -1005,6 +1044,7 @@ def main(argv=None):
         ("outlook", cmd_outlook),
         ("scenarios", cmd_scenarios),
         ("holdout", cmd_holdout),
+        ("hide-crisis", cmd_hidden),
         ("calibration", cmd_calibration),
         ("slowdown", cmd_slowdown),
         ("overheating", cmd_overheating),
