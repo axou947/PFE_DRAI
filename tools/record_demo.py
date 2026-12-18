@@ -44,11 +44,13 @@ SHOTS = {
                         "probabilité calibrée, l'alarme de stress, et ce qui explique cette lecture."),
         ("scenarios", 22, "Pour un fonds de 120 millions d'euros, Vigie compare la situation du jour aux neuf crises "
                           "de sa bibliothèque, retient les trois plus proches, et calcule la perte du fonds, "
-                          "en pourcentage et en euros."),
+                          "en pourcentage et en euros. La sélection est recalculée chaque soir : si le marché change, "
+                          "les crises testées changent aussi."),
         ("note", 18, "La note de comité est pré-remplie : synthèse, régime, stress tests, fiabilité du signal, "
                      "décisions à signer. Le responsable des risques la relit, la télécharge, et l'archive."),
-        ("resultat", 15, "En suivi réel depuis le 1er octobre, publié et scellé chaque soir, Vigie a donné l'alarme "
-                         "un jour avant la tempête de novembre, sans fausse alerte. La note : cinq minutes."),
+        ("resultat", 15, "Résultat en conditions réelles : le 19 novembre, Vigie a donné l'alarme un jour avant "
+                         "la baisse, sans aucune fausse alerte depuis octobre. Et la note de comité se prépare en "
+                         "cinq minutes, au lieu d'une demi-journée."),
     ],
 }
 
@@ -65,7 +67,7 @@ CARDS = {
         ("Comité des risques", "½ à 1 journée de préparation, à la main"),
     ],
     "end": {
-        "fr": ("Vigie", "Alarme 1 jour avant la tempête · 0 fausse alerte · note en 5 min"),
+        "fr": ("Vigie", "Alarme la veille de la baisse · aucune fausse alerte depuis octobre · note de comité en 5 min"),
     },
 }
 
@@ -123,8 +125,20 @@ class Demo:
     def now(self) -> float:
         return time.monotonic() - self.t0
 
-    def idle(self, settle: float = 0.6, timeout: float = 120) -> None:
-        """Wait until Streamlit has finished its rerun (the 'Running...' widget is gone)."""
+    def running(self) -> bool:
+        return self.p.evaluate(
+            "() => { const w = document.querySelector('[data-testid=\"stStatusWidget\"]');"
+            " return !!w && w.innerText.trim().length > 0; }"
+        )
+
+    def idle(self, settle: float = 0.6, timeout: float = 120, wait_start: float = 0.0) -> None:
+        """Wait until Streamlit has finished its rerun (the 'Running...' widget is gone).
+
+        wait_start: first wait up to this many seconds for the rerun to begin (a slow server on real data
+        may not show 'Running...' at once, and the old figures would still be on screen)."""
+        t = time.monotonic()
+        while wait_start and time.monotonic() - t < wait_start and not self.running():
+            time.sleep(0.1)
         end = time.monotonic() + timeout
         time.sleep(0.4)
         while time.monotonic() < end:
@@ -235,8 +249,8 @@ class Demo:
         aum.fill("")
         aum.type(f"{self.aum:g}", delay=140)
         aum.press("Enter")
-        self.idle()
-        time.sleep(1.5)  # key figures in euros
+        self.idle(wait_start=4.0, settle=1.0)
+        time.sleep(1.0)  # key figures in euros
         self.scroll_main(to_text=self.L["crises"])
         time.sleep(5.0)  # today's scores, the 3 crises kept
         charts = self.p.locator('[data-testid="stPlotlyChart"]')
@@ -248,6 +262,13 @@ class Demo:
 
     def shot_note(self, start: float, end: float, cards: bool) -> None:
         self.scroll_main(to_text=self.L["note"], offset=40)
+        time.sleep(0.8)
+        # The PDF is drawn by the server when its button is clicked, which can take several seconds on real
+        # data: click first, then leaf through the preview while it is being made.
+        downloads = []
+        self.p.on("download", downloads.append)
+        btn = self.p.get_by_role("button", name=self.L["pdf"])
+        self.glide_to(btn, click=True)
         time.sleep(1.0)
         # Leaf through the pages of the note, inside its preview frame.
         note, tallest = None, 0
@@ -262,16 +283,16 @@ class Demo:
         if box:
             self.p.mouse.move(box["x"] + box["width"] / 2, box["y"] + 260, steps=20)
         for _ in range(12):
-            if note is None or self.now() > end - 6.0:
+            if note is None or self.now() > end - 2.0:
                 break
             note.evaluate("() => window.scrollBy({top: 280, behavior: 'smooth'})")
             time.sleep(0.8)
-        self.hold_until(end - 4.5)
-        btn = self.p.get_by_role("button", name=self.L["pdf"])
+        limit = time.monotonic() + 60
+        while not downloads and time.monotonic() < limit:
+            time.sleep(0.2)
+        self.idle(settle=0.3)
         try:
-            with self.p.expect_download(timeout=60_000) as dl:
-                self.glide_to(btn, click=True)
-            d = dl.value
+            d = downloads[0]
             d.save_as(self.out / d.suggested_filename)
         except Exception as exc:  # the video stays usable even if the PDF fails
             print(f"  (PDF not saved: {exc})")
