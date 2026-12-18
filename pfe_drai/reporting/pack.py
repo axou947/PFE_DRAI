@@ -641,7 +641,8 @@ def text(pack: dict) -> dict:
         "outlook": outlook_lines,
         "outlook_caveat": o["caveat"],
         "monitor": monitor,
-        "why": note["why"],
+        # Section 1 already says when the model and the rule differ: the drivers list starts with the rule alone.
+        "why": [words["rule"]] + note["why"][1:] if words["model"] else note["why"],
         "alarm_rows": alarm_rows,
         "alarm_lines": alarm_lines,
         "scen_rows": scen_rows,
@@ -1495,7 +1496,7 @@ def to_pack_pdf(pack: dict) -> bytes:
     if width < W * 0.6:  # too little room even for a smaller chart: it opens the next page at full size
         width = W
     h3(t("cn.chart.alarm", lang), 12)
-    svg("alarm", width=width)
+    svg("alarm", width=width, x0=pdf.l_margin + (W - width) / 2)  # a smaller chart is centred
     caption(t("cn.chart.alarm_help", lang, threshold=fmt_pct(pack["alarm"]["threshold"], lang), n=pack["alarm"]["confirm_days"]))
 
     # ---- 1. regime
