@@ -13,3 +13,4 @@ data_cache/
 # Thesis report output (python -m pfe_drai thesis); docs/thesis/ is source and stays tracked
 /thesis/
 .streamlit/secrets.toml
+/build/
