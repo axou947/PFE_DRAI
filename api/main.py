@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from pfe_drai.i18n import t
 from pfe_drai.models import available_models
 from pfe_drai.pipeline import Pipeline
-from pfe_drai.reporting import build_note, to_html, to_markdown, to_pdf
+from pfe_drai.reporting import build_pack, to_pack_html, to_pack_markdown, to_pack_pdf
 from pfe_drai.scenarios import impact_table, load_funds, load_library, rank_scenarios
 from pfe_drai.scenarios.portfolio import MAX_BYTES, PortfolioError, holdings_impact, messages, parse_portfolio
 
@@ -359,9 +359,10 @@ def scenarios_portfolio(body: PortfolioIn, model: str | None = None, lang: Lang 
 
 @app.get("/report")
 def report(lang: Lang = "fr", model: str | None = None, fmt: Literal["md", "html", "pdf"] = "md"):
-    note = build_note(pipeline(), lang, _model(model))
+    """The risk committee note (docs/PACK.md) for the default fund."""
+    pack = build_pack(pipeline(), lang, _model(model))
     if fmt == "pdf":
-        return Response(to_pdf(note), media_type="application/pdf")
+        return Response(to_pack_pdf(pack), media_type="application/pdf")
     if fmt == "html":
-        return HTMLResponse(to_html(note))
-    return PlainTextResponse(to_markdown(note), media_type="text/markdown")
+        return HTMLResponse(to_pack_html(pack))
+    return PlainTextResponse(to_pack_markdown(pack), media_type="text/markdown")
