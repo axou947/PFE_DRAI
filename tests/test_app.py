@@ -200,3 +200,7 @@ def test_scenarios_show_the_nearest_past_crises():
     assert list(table["Rang"]) == list(range(1, 10))
     assert (table["Retenu"] == "✓").sum() == 3  # top_k in config/settings.yaml
     assert {"Stress", "Croissance", "Inflation", "Proba. du régime"} <= set(table.columns)
+    assert any(h.value == "Périodes passées les plus proches dans les données" for h in at.subheader)
+    assert any("Point commun" in m.value for m in at.markdown)  # one card per crisis kept
+    analogues = next(df.value for df in at.dataframe if "Épisode dans les 3 mois" in df.value.columns)
+    assert len(analogues) == 8

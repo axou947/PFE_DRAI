@@ -88,3 +88,23 @@ def test_note_shows_impacts_in_euros_when_assets_are_given(pipeline):
     assert "encours 50,0 M€" in note["fund"]
     assert "M€" in to_markdown(note) and to_pdf(note)[:4] == b"%PDF"
     assert "€" not in build_note(pipeline, "fr")["scenarios"][0]["impact"]  # no assets, no euros
+
+
+def test_analogue_days_are_spaced_past_days_with_their_outcome(pipeline, settings):
+    from pfe_drai.scenarios.analogues import analogue_days, measured_profiles, selection_history
+
+    _, scenarios = load_library(settings)
+    scores, equity = pipeline.scores, pipeline.prices["equity"]
+    date = scores.index[-1]
+    found = analogue_days(scores, equity, pipeline.episodes, date, scenarios, n=6, spacing=63, exclude_recent=126)
+    table = found.table
+    assert len(table) == 6 and table["distance"].is_monotonic_increasing
+    positions = sorted(scores.index.get_indexer(table["date"]))
+    assert min(b - a for a, b in zip(positions, positions[1:], strict=False)) >= 63  # one row per period
+    assert scores.index.get_loc(date) - max(positions) >= 126  # recent days left out, outcomes known on `date`
+    assert table["worst_drawdown"].le(0.0 + 1e-12).all() or table["worst_drawdown"].notna().all()
+    assert 0 <= found.summary["base_episode_share"] <= 1 and found.summary["episode_count"] <= 6
+    profiles = measured_profiles(scores, scenarios)
+    assert set(profiles) == {s.id for s in scenarios}
+    history = selection_history(scenarios, scores, pipeline.probabilities(), date, 3)
+    assert [h["lag"] for h in history] == [5, 21] and all(len(h["kept"]) == 3 for h in history)

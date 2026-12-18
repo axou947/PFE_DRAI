@@ -32,6 +32,7 @@ from pfe_drai.publish.page import EXPERIMENTAL, WEATHER_ICON, page_html  # noqa:
 from pfe_drai.publish.record import read_live  # noqa: E402
 from pfe_drai.reporting import build_note, build_pack, to_html, to_markdown, to_pack_html, to_pack_pdf, to_pdf  # noqa: E402
 from pfe_drai.scenarios import Fund, impact_table, load_funds, load_library, rank_scenarios  # noqa: E402
+from pfe_drai.scenarios.analogues import analogue_days, measured_profiles, selection_history  # noqa: E402
 from pfe_drai.scenarios.portfolio import PortfolioError, holdings_impact, parse_portfolio  # noqa: E402
 from pfe_drai.scenarios.portfolio import messages as portfolio_messages  # noqa: E402
 from pfe_drai.scenarios.portfolio import template as portfolio_template  # noqa: E402
@@ -1896,6 +1897,98 @@ with tab_scen:
                 names=", ".join(by_id[i].name[lang] for i in ranking["id"].head(top_k)),
             )
         )
+        # How stable the selection is: the crises kept one week and one month earlier.
+        moves = []
+        for h in selection_history(scenarios, pipeline.scores, probs, state.date, top_k):
+            when = t(f"scen.near.lag.{h['lag']}", lang)
+            if not h["entered"] and not h["left"]:
+                moves.append(t("scen.near.same", lang, when=when))
+            else:
+                moves.append(
+                    t(
+                        "scen.near.changed",
+                        lang,
+                        when=when,
+                        date=fmt_date(h["date"], lang),
+                        entered=", ".join(by_id[i].name[lang] for i in h["entered"]) or "–",
+                        left=", ".join(by_id[i].name[lang] for i in h["left"]) or "–",
+                    )
+                )
+        if moves:
+            st.caption(" ".join(moves))
+
+        # One card per crisis kept: today next to the crisis on each dimension, what they share and where they differ.
+        measured = measured_profiles(pipeline.scores, scenarios)
+        st.caption(t("scen.card.legend", lang))
+        top = ranking.head(top_k).reset_index(drop=True)
+        for start in range(0, len(top), 3):
+            cols = st.columns(3)
+            for col, (_, row) in zip(cols, top.iloc[start : start + 3].iterrows(), strict=False):
+                sc = by_id[row["id"]]
+                gaps = {d: row[f"profile_{d}"] - today[d] for d in dims}
+                common = min(gaps, key=lambda d: abs(gaps[d]))
+                apart = max(gaps, key=lambda d: abs(gaps[d]))
+                dim_lower = lambda d: t(f"dimension.{d}", lang).lower()  # noqa: E731
+                with col, st.container(border=True):
+                    total = impacts.loc[row["id"], "total"]
+                    st.markdown(
+                        f"**{int(row.name) + 1}. {sc.name[lang]}**  \n"
+                        f"<span style='color:{MUTED};font-size:0.85rem'>{fmt_date(sc.start, lang)} – {fmt_date(sc.end, lang)} · "
+                        f"{reg(sc.regime)} · {t('scen.col.relevance', lang)} {fmt_pct(row['relevance'], lang)}</span>",
+                        unsafe_allow_html=True,
+                    )
+                    card = go.Figure()
+                    labels = [t(f"dimension.{d}", lang) for d in dims]
+                    card.add_trace(
+                        go.Bar(
+                            y=labels,
+                            x=[today[d] for d in dims],
+                            orientation="h",
+                            name=t("scen.near.today_point", lang),
+                            marker_color=MUTED,
+                            hovertemplate="%{y}: %{x:.2f}<extra></extra>",
+                        )
+                    )
+                    card.add_trace(
+                        go.Bar(
+                            y=labels,
+                            x=[row[f"profile_{d}"] for d in dims],
+                            orientation="h",
+                            name=t("scen.card.profile", lang),
+                            marker_color=colors[sc.regime],
+                            hovertemplate="%{y}: %{x:.2f}<extra></extra>",
+                        )
+                    )
+                    if measured.get(sc.id):
+                        card.add_trace(
+                            go.Scatter(
+                                y=labels,
+                                x=[measured[sc.id][d] for d in dims],
+                                mode="markers",
+                                name=t("scen.card.measured", lang),
+                                marker=dict(symbol="diamond", size=10, color=TEXT),
+                                hovertemplate="%{y}: %{x:.2f}<extra></extra>",
+                            )
+                        )
+                    card.add_vline(x=0, line_color=MUTED, line_width=1)
+                    base_layout(card, 150, barmode="group", bargap=0.25, showlegend=False)
+                    card.update_layout(margin=dict(l=10, r=10, t=5, b=5))
+                    card.update_yaxes(autorange="reversed")
+                    st.plotly_chart(card, width="stretch", config=CHART_CONFIG, key=f"near_card_{sc.id}")
+                    st.markdown(
+                        t(
+                            "scen.card.why",
+                            lang,
+                            common=dim_lower(common),
+                            common_gap=fmt_num(abs(gaps[common]), lang).lstrip("+"),
+                            apart=dim_lower(apart),
+                            apart_gap=fmt_num(gaps[apart], lang),
+                        )
+                        + "  \n"
+                        + t("scen.card.impact", lang, value=fmt_pct(total, lang, 1))
+                        + (f" · {fmt_eur(total * aum, lang)}" if aum else "")
+                    )
+
         short = {sc.id: sc.start[:4] for sc in scenarios}
         near = make_subplots(
             rows=1,
@@ -2011,6 +2104,72 @@ with tab_scen:
                 t("scen.col.relevance", lang): st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.0f %%")
             },
         )
+
+        # Are the library profiles where the model actually stood during each crisis? (data permitting)
+        with st.expander(t("scen.check.title", lang)):
+            rows = []
+            for sc in scenarios:
+                m = measured.get(sc.id)
+                rows.append(
+                    {
+                        t("scen.col.scenario", lang): sc.name[lang],
+                        **{
+                            f"{t(f'dimension.{d}', lang)} · {t('scen.check.library', lang)}": fmt_num(v, lang)
+                            for d, v in zip(dims, sc.profile, strict=True)
+                        },
+                        **{
+                            f"{t(f'dimension.{d}', lang)} · {t('scen.check.measured', lang)}": (fmt_num(m[d], lang) if m else "–")
+                            for d in dims
+                        },
+                        t("scen.check.days", lang): m["days"] if m else 0,
+                    }
+                )
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+            st.caption(t("scen.check.help", lang))
+
+        # The same question asked of the data: the past days that looked most like today, and what followed them.
+        found = analogue_days(
+            pipeline.scores,
+            pipeline.prices["equity"],
+            pipeline.episodes,
+            state.date,
+            scenarios,
+            regimes=probs.idxmax(axis=1),
+        )
+        if not found.table.empty:
+            sm = found.summary
+            st.subheader(t("scen.analog.title", lang))
+            st.markdown(
+                t(
+                    "scen.analog.summary",
+                    lang,
+                    n=sm["n"],
+                    first=fmt_date(sm["first"], lang),
+                    count=sm["episode_count"],
+                    share=fmt_pct(sm["episode_share"], lang),
+                    base=fmt_pct(sm["base_episode_share"], lang),
+                    median=fmt_pct(sm["median_drawdown"], lang, 1),
+                    base_median=fmt_pct(sm["base_median_drawdown"], lang, 1),
+                    worst=fmt_pct(sm["worst_drawdown"], lang, 1),
+                )
+            )
+            tab = found.table
+            st.dataframe(
+                pd.DataFrame(
+                    {
+                        t("scen.analog.date", lang): tab["date"].map(lambda d: fmt_date(d, lang)),
+                        t("scen.col.regime", lang): tab["regime"].map(lambda r: reg(r) if r in colors else "–"),
+                        **{t(f"dimension.{d}", lang): tab[d].map(lambda v: fmt_num(v, lang)) for d in dims},
+                        t("scen.col.distance", lang): tab["distance"].map(lambda v: fmt_num(v, lang).lstrip("+")),
+                        t("scen.analog.drawdown", lang): tab["worst_drawdown"].map(lambda v: fmt_pct(v, lang, 1)),
+                        t("scen.analog.episode", lang): tab["episode_follows"].map(lambda v: "✓" if v else ""),
+                        t("scen.analog.crisis", lang): tab["crisis"].map(lambda i: by_id[i].name[lang] if i in by_id else "–"),
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+            )
+            st.caption(t("scen.analog.help", lang))
 
         st.subheader(t("portfolio.impact_title" if portfolio else "scen.impact_title", lang))
         chosen_ids = list(ranking["id"].head(top_k))
