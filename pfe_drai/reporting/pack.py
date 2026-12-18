@@ -481,9 +481,10 @@ def text(pack: dict) -> dict:
     )
     words = sentences(exp, lang)
     if words["model"]:  # the model shows a regime the rule does not give on today's scores: say it up front
-        km.insert(1, words["model"])
+        rule = exp["rule"]["label"]
+        km.insert(1, t("cn.km.model_differs", lang, regime=reg(regime), rule=reg(rule)))
     km.append(words["nearest"])
-    regime_text = " ".join(x for x in (note["summary"], words["rule"], words["model"]) if x)
+    regime_text = " ".join([note["summary"], words["rule"]] + ([t("cn.model_differs_why", lang)] if words["model"] else []))
     if worst_i is not None:
         loss = pack["totals"][worst_i]
         eur = f" ({_money(loss, pack)})" if pack["aum"] else ""
@@ -778,7 +779,7 @@ def figures(pack: dict) -> dict[str, str]:
             ticks,
             lambda v: f"{v:.0f}",
             bands=bands,
-            height=200,
+            height=180,
             legend=legend,
             end_value=lambda v: f"{v:.1f}".replace(".", "," if lang == "fr" else "."),
         )
@@ -1343,9 +1344,13 @@ def to_pack_pdf(pack: dict) -> bytes:
 
     def bullets(items, size=9.0, w=None, x0=None, markdown=False):
         for item in items:
+            pdf.set_font("Inter", "", size)
+            n_lines = len(
+                pdf.multi_cell((w or W) - 3.5, size * 0.3528 * 1.42, nb(item), dry_run=True, output="LINES", markdown=markdown)
+            )
+            room(n_lines * size * 0.3528 * 1.42 + 1)
             left = x0 if x0 is not None else pdf.l_margin
             pdf.set_x(left)
-            pdf.set_font("Inter", "", size)
             pdf.set_text_color(*GREY)
             pdf.cell(3.5, size * 0.3528 * 1.42, "•")
             pdf.set_text_color(*INK)
@@ -1484,8 +1489,13 @@ def to_pack_pdf(pack: dict) -> bytes:
     caption(t("bul.not_advice", lang))
     if pack["experimental"]:
         caption(pack["experimental"])
-    h3(t("cn.chart.alarm", lang), 70)
-    svg("alarm")
+    left_mm = bottom - pdf.get_y() - 22  # heading and caption
+    sw_, sh_ = charts.size(fig["alarm"]) if fig.get("alarm") else (760, 220)
+    width = min(W, max(left_mm, 0) * sw_ / sh_)
+    if width < W * 0.6:  # too little room even for a smaller chart: it opens the next page at full size
+        width = W
+    h3(t("cn.chart.alarm", lang), 12)
+    svg("alarm", width=width)
     caption(t("cn.chart.alarm_help", lang, threshold=fmt_pct(pack["alarm"]["threshold"], lang), n=pack["alarm"]["confirm_days"]))
 
     # ---- 1. regime

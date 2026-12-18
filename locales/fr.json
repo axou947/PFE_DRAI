@@ -1180,5 +1180,7 @@
   "cn.unit.pt": "pt",
   "pack.download_md": "Texte (Markdown)",
   "cn.definition": "Définition du régime {regime} : {desc}",
-  "regime.definition": "Définition : {desc}"
+  "regime.definition": "Définition : {desc}",
+  "cn.km.model_differs": "Le modèle affiche {regime} alors que la règle appliquée aux scores du jour donne {rule} : lecture à confirmer par les indicateurs de la section 2.",
+  "cn.model_differs_why": "Le modèle, qui apprend de l'historique des scores, affiche pourtant un autre régime : les deux lectures peuvent différer."
 }

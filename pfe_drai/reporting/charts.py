@@ -193,7 +193,7 @@ def stacked_probabilities(
     dates: Sequence[pd.Timestamp], layers: Sequence[tuple[str, str, Sequence[float]]], lang: str, label: str
 ) -> str:
     """Regime probabilities stacked to 100 % at each market day, legend on top."""
-    W, H = 760, 230
+    W, H = 760, 205
     f = _Frame(len(dates), W, H, 44, 10, 30, 26, 0.0, 1.0)
     body = _legend([(name, color) for name, color, _ in layers], f.x0, 14)
     body += f.grid([0, 0.25, 0.5, 0.75, 1], pct_axis(lang))
