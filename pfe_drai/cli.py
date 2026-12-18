@@ -541,9 +541,7 @@ def cmd_hidden(args):
     )
     if res.part_b is not None:
         e, r = res.part_b_episode, res.part_b
-        print(
-            f"\nPart B: training episode {e.start.date()} (max drawdown {e.max_drawdown:.1%}) left out of every window"
-        )
+        print(f"\nPart B: training episode {e.start.date()} (max drawdown {e.max_drawdown:.1%}) left out of every window")
         print(
             f"  {r['detected']}/{r['n_episodes']} detected, median latency (all) {r['median_latency_all']:.1f}, "
             f"{r['false_positives_per_year']:.2f} false positives/yr, {r['false_alarm_share']:.1%} of calm days in false alarm"
