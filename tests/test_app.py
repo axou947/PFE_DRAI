@@ -187,3 +187,16 @@ def test_track_record_tab_opens_on_the_publication_history():
     assert "Jours publiés" in kpis and "Régime publié" in kpis
     journal = next(d.value for d in at.dataframe if "Événement" in d.value.columns)
     assert journal["Événement"].iloc[-1].startswith("Première publication")  # newest first, back to the first day
+
+
+def test_scenarios_show_the_nearest_past_crises():
+    # The deck says Vigie keeps the past crises closest to today: the tab must show where today sits next to each.
+    at = AppTest.from_file(str(APP), default_timeout=900)
+    at.run()
+    assert not at.exception
+    assert any(h.value == "Crises historiques les plus proches de la situation actuelle" for h in at.subheader)
+    assert any("Parmi les 9 crises de la bibliothèque" in m.value for m in at.markdown)
+    table = next(df.value for df in at.dataframe if "Distance" in df.value.columns)
+    assert list(table["Rang"]) == list(range(1, 10))
+    assert (table["Retenu"] == "✓").sum() == 3  # top_k in config/settings.yaml
+    assert {"Stress", "Croissance", "Inflation", "Proba. du régime"} <= set(table.columns)

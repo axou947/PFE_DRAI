@@ -30,6 +30,16 @@ def test_stress_state_ranks_crises_first(settings):
     assert ranking.iloc[0]["regime"] == "stress"
 
 
+def test_ranking_keeps_each_crisis_profile_and_its_distance(settings):
+    _, scenarios = load_library(settings)
+    scores = pd.Series({"stress": 3.0, "growth": -2.0, "inflation": -0.8})
+    probs = pd.Series({"expansion": 0.0, "overheating": 0.0, "slowdown": 0.1, "stress": 0.9})
+    ranking = rank_scenarios(scenarios, scores, probs).set_index("id")
+    gfc = ranking.loc["gfc_2008"]  # profile identical to today: distance 0, ranked first
+    assert (gfc["profile_stress"], gfc["profile_growth"], gfc["profile_inflation"]) == (3.0, -2.0, -0.8)
+    assert gfc["distance"] == 0 and ranking.index[0] == "gfc_2008" and gfc["relevance"] == 1
+
+
 def test_impact_is_weighted_sum(settings):
     _, scenarios = load_library(settings)
     impact = fund_impact({"equity_world": 1.0}, scenarios[0])

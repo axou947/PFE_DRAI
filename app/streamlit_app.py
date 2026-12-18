@@ -8,6 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 import streamlit.components.v1 as components
+from plotly.subplots import make_subplots
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -1876,14 +1877,119 @@ with tab_scen:
             "</div>",
             unsafe_allow_html=True,
         )
+        # Where today sits next to each past crisis of the library: the selection the committee is shown is not a
+        # fixed list, it is the top_k crises closest to today's (stress, growth, inflation) position.
+        dims = ["stress", "growth", "inflation"]
+        today = {d: float(state.scores[d]) for d in dims}
+        kept_ids = set(ranking["id"].head(top_k))
+        st.subheader(t("scen.near.title", lang))
+        st.markdown(
+            t(
+                "scen.near.today",
+                lang,
+                date=fmt_date(state.date, lang),
+                stress=fmt_num(today["stress"], lang),
+                growth=fmt_num(today["growth"], lang),
+                inflation=fmt_num(today["inflation"], lang),
+                k=top_k,
+                n=len(scenarios),
+                names=", ".join(by_id[i].name[lang] for i in ranking["id"].head(top_k)),
+            )
+        )
+        short = {sc.id: sc.start[:4] for sc in scenarios}
+        near = make_subplots(
+            rows=1,
+            cols=2,
+            horizontal_spacing=0.09,
+            subplot_titles=(
+                f"{t('dimension.stress', lang)} × {t('dimension.growth', lang)}",
+                f"{t('dimension.stress', lang)} × {t('dimension.inflation', lang)}",
+            ),
+        )
+        for col, other in ((1, "growth"), (2, "inflation")):
+            for _, row in ranking.iterrows():
+                if row["id"] in kept_ids:  # dotted line from today to each crisis kept
+                    near.add_trace(
+                        go.Scatter(
+                            x=[today["stress"], row["profile_stress"]],
+                            y=[today[other], row[f"profile_{other}"]],
+                            mode="lines",
+                            line=dict(color=MUTED, width=1, dash="dot"),
+                            hoverinfo="skip",
+                            showlegend=False,
+                        ),
+                        row=1,
+                        col=col,
+                    )
+            for regime in settings["regimes"]["order"]:
+                sub = ranking[ranking["regime"] == regime]
+                if sub.empty:
+                    continue
+                kept_mask = sub["id"].isin(kept_ids)
+                near.add_trace(
+                    go.Scatter(
+                        x=sub["profile_stress"],
+                        y=sub[f"profile_{other}"],
+                        mode="markers+text",
+                        name=reg(regime),
+                        legendgroup=regime,
+                        showlegend=col == 1,
+                        marker=dict(
+                            color=colors[regime],
+                            size=[16 if k else 10 for k in kept_mask],
+                            opacity=[1.0 if k else 0.45 for k in kept_mask],
+                            line=dict(color=TEXT, width=[1.5 if k else 0 for k in kept_mask]),
+                        ),
+                        text=[short[i] for i in sub["id"]],
+                        textposition="top center",
+                        textfont=dict(color=TEXT, size=11),
+                        customdata=[
+                            [by_id[i].name[lang], fmt_num(d, lang).lstrip("+"), fmt_pct(r, lang)]
+                            for i, d, r in zip(sub["id"], sub["distance"], sub["relevance"], strict=True)
+                        ],
+                        hovertemplate="%{customdata[0]}<br>"
+                        + t("scen.col.distance", lang)
+                        + " %{customdata[1]} · "
+                        + t("scen.col.relevance", lang)
+                        + " %{customdata[2]}<extra></extra>",
+                    ),
+                    row=1,
+                    col=col,
+                )
+            near.add_trace(
+                go.Scatter(
+                    x=[today["stress"]],
+                    y=[today[other]],
+                    mode="markers+text",
+                    name=t("scen.near.today_point", lang),
+                    showlegend=col == 1,
+                    marker=dict(symbol="star", size=20, color=TEXT),
+                    text=[t("scen.near.today_point", lang)],
+                    textposition="bottom center",
+                    textfont=dict(color=TEXT, size=12),
+                    hovertemplate=t("scen.near.today_point", lang) + " (%{x:.2f} ; %{y:.2f})<extra></extra>",
+                ),
+                row=1,
+                col=col,
+            )
+            near.update_xaxes(title_text=t("dimension.stress", lang), row=1, col=col)
+            near.update_yaxes(title_text=t(f"dimension.{other}", lang), row=1, col=col)
+        base_layout(near, 430)
+        near.update_layout(legend=dict(y=-0.22))
+        near.update_annotations(font=dict(color=TEXT, size=13))
+        st.plotly_chart(near, width="stretch", config=CHART_CONFIG)
+        st.caption(t("scen.near.method", lang))
+
         st.dataframe(
             pd.DataFrame(
                 {
+                    t("scen.col.rank", lang): range(1, len(ranking) + 1),
+                    t("scen.col.kept", lang): ranking["id"].map(lambda i: "✓" if i in kept_ids else ""),
                     t("scen.col.scenario", lang): ranking["name"],
-                    t("scen.col.period", lang): ranking["id"].map(
-                        lambda i: f"{fmt_date(by_id[i].start, lang)} – {fmt_date(by_id[i].end, lang)}"
-                    ),
                     t("scen.col.regime", lang): ranking["regime"].map(reg),
+                    **{t(f"dimension.{d}", lang): ranking[f"profile_{d}"].map(lambda v: fmt_num(v, lang)) for d in dims},
+                    t("scen.col.distance", lang): ranking["distance"].map(lambda v: fmt_num(v, lang).lstrip("+")),
+                    t("scen.col.regime_prob", lang): ranking["regime_probability"].map(lambda v: fmt_pct(v, lang)),
                     t("scen.col.relevance", lang): ranking["relevance"] * 100,
                     t("portfolio.col.impact" if portfolio else "scen.col.impact", lang): ranking["id"].map(
                         lambda i: fmt_pct(impacts.loc[i, "total"], lang, 1)
