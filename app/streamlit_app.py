@@ -29,7 +29,7 @@ from pfe_drai.publish import history as record_history  # noqa: E402
 from pfe_drai.publish import replay as storm_replay  # noqa: E402
 from pfe_drai.publish.page import EXPERIMENTAL, WEATHER_ICON, page_html  # noqa: E402
 from pfe_drai.publish.record import read_live  # noqa: E402
-from pfe_drai.reporting import build_note, build_pack, to_html, to_markdown, to_pack_html, to_pack_pdf, to_pdf  # noqa: E402
+from pfe_drai.reporting import build_pack, to_pack_html, to_pack_markdown, to_pack_pdf  # noqa: E402
 from pfe_drai.scenarios import Fund, impact_table, load_funds, load_library, rank_scenarios  # noqa: E402
 from pfe_drai.scenarios.portfolio import PortfolioError, holdings_impact, parse_portfolio  # noqa: E402
 from pfe_drai.scenarios.portfolio import messages as portfolio_messages  # noqa: E402
@@ -290,7 +290,7 @@ with tab_dash:
             <div class="wx"><span class="icon" aria-hidden="true">{WEATHER_ICON.get(state.regime, "")}</span>
             <div><div class="name">{t(f"weather.{state.regime}", lang)}{exp_badge}</div>
             <div class="reg">{t("bul.regime", lang, regime=reg(state.regime), prob=fmt_pct(p_now, lang))}</div></div></div>
-            <p class="desc">{t(f"regime.{state.regime}.desc", lang)}</p>
+            <p class="desc">{t("regime.definition", lang, desc=t(f"regime.{state.regime}.desc", lang))}</p>
             <div class="vg-signal{signal_cls}"><div class="head">{signal_head}</div>
             <div class="sub">{p_stress_line}</div></div></div>""",
             unsafe_allow_html=True,
@@ -1936,47 +1936,38 @@ with tab_scen:
                 st.caption(t("portfolio.mapping", lang))
         st.caption(t("scen.indicative", lang))
 
-        # The full committee pack: the note plus contributions, live track record, other markets and decisions table.
-        st.subheader(t("pack.button", lang))
+        # The risk committee note (docs/PACK.md): one document, previewed here as it prints, in PDF, HTML or Markdown.
+        st.subheader(t("scen.note", lang))
         st.caption(t("pack.button.help", lang))
-
-        # The PDF and HTML files are built only when their button is clicked, not on every click elsewhere in the app.
-        def pack():
-            return build_pack(pipeline, lang, model, fund=fund, date=as_of, top_k=top_k, aum=aum)
-
+        pack = build_pack(pipeline, lang, model, fund=fund, date=as_of, top_k=top_k, aum=aum)
         stamp = state.date.date().isoformat()
-        p1, p2 = st.columns(2)
-        p1.download_button(
+        d1, d2, d3 = st.columns(3)
+        # The PDF is drawn only when its button is clicked, not on every click elsewhere in the app.
+        d1.download_button(
             t("pack.download_pdf", lang),
-            lambda: to_pack_pdf(pack()),
-            f"dossier-comite-{stamp}-{lang}.pdf",
+            lambda: to_pack_pdf(pack),
+            f"note-comite-{stamp}-{lang}.pdf" if lang == "fr" else f"committee-note-{stamp}-{lang}.pdf",
             "application/pdf",
             type="primary",
             width="stretch",
             key="pack_pdf",
         )
-        p2.download_button(
+        page = to_pack_html(pack)
+        d2.download_button(
             t("pack.download_html", lang),
-            lambda: to_pack_html(pack()),
-            f"dossier-comite-{stamp}-{lang}.html",
+            page,
+            f"note-comite-{stamp}-{lang}.html" if lang == "fr" else f"committee-note-{stamp}-{lang}.html",
             "text/html",
             width="stretch",
             key="pack_html",
         )
-
-        st.subheader(t("scen.note", lang))
-        st.caption(t("scen.note_help", lang))
-        note = build_note(pipeline, lang, model, fund=fund, date=as_of, top_k=top_k, aum=aum)  # the pack's own note
-        markdown = to_markdown(note)
-        d1, d2, d3 = st.columns(3)
-        d1.download_button(
-            f"{t('app.download', lang)} PDF", lambda: to_pdf(note), f"note-{stamp}-{lang}.pdf", "application/pdf", width="stretch"
-        )
-        d2.download_button(
-            f"{t('app.download', lang)} HTML", to_html(note), f"note-{stamp}-{lang}.html", "text/html", width="stretch"
-        )
         d3.download_button(
-            f"{t('app.download', lang)} Markdown", markdown, f"note-{stamp}-{lang}.md", "text/markdown", width="stretch"
+            t("pack.download_md", lang),
+            lambda: to_pack_markdown(pack),
+            f"note-comite-{stamp}-{lang}.md" if lang == "fr" else f"committee-note-{stamp}-{lang}.md",
+            "text/markdown",
+            width="stretch",
+            key="pack_md",
         )
-        # The note as it will be printed: its own HTML page, framed like a sheet of paper.
-        components.html(to_html(note), height=820, scrolling=True)
+        # The note as it will be printed: its own HTML page, framed like sheets of paper.
+        components.html(page, height=900, scrolling=True)

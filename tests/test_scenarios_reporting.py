@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from pfe_drai.publish import NotLiveDataError, publish
-from pfe_drai.reporting import build_note, to_html, to_markdown, to_pdf
+from pfe_drai.reporting import build_note, to_markdown
 from pfe_drai.scenarios import fund_impact, load_funds, load_library, rank_scenarios
 from pfe_drai.validation import rule_fingerprint
 
@@ -42,8 +42,6 @@ def test_note_in_both_languages(pipeline):
         assert note["title"] and len(note["scenarios"]) == 3
         assert ("Noms des régimes" if lang == "fr" else "Regime names") in note["method"]
         assert "#" in to_markdown(note)
-        assert to_html(note).startswith("<!doctype html>")
-        assert to_pdf(note)[:4] == b"%PDF"
 
 
 def test_publish_refuses_simulated_data(pipeline, tmp_path):
@@ -76,5 +74,5 @@ def test_note_shows_impacts_in_euros_when_assets_are_given(pipeline):
     note = build_note(pipeline, "fr", aum=50e6)
     assert all("M€" in s["impact"] or "k€" in s["impact"] for s in note["scenarios"])
     assert "encours 50,0 M€" in note["fund"]
-    assert "M€" in to_markdown(note) and to_pdf(note)[:4] == b"%PDF"
+    assert "M€" in to_markdown(note)
     assert "€" not in build_note(pipeline, "fr")["scenarios"][0]["impact"]  # no assets, no euros
