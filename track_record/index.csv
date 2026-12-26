@@ -57,3 +57,4 @@ date,regime,p_regime,model,data_provider,sha256
 2026-12-22,stress,0.4652,combined,fred,a1049fb8e52a5bddf8c4f262f28e98baa81692f3f26448caadf8ae03b64dbb4f
 2026-12-23,stress,0.4652,combined,fred,6548685c7882b23eec39620bee573332bb90001b4dcb3bc8ec634f7d8c9eadbf
 2026-12-24,slowdown,0.5593,combined,fred,ac22a8e05fc58cf14bbd203f26a2c73ea8c82fbf869ee6697ae7ccb2ea1f5766
+2026-12-25,slowdown,0.6734,combined,fred,8a7050fa20994ade72b7e864adc821fee44a5736dacbac1ae27f6e8402f6368d
