@@ -1,0 +1,36 @@
+Hide-a-crisis test (real data, provider fred), out-of-sample from 2009-04-03.
+
+Part A: each out-of-sample episode left out of every training window (business days; - = missed)
+start         max dd  published  hidden  days hidden
+2010-05-20    -15.7%         -8      -8          104
+2011-08-04    -18.6%         +1      +1           75
+2011-12-19    -10.4%        -17     -17           37
+2015-08-24    -11.9%         +4      +4           48
+2016-01-13    -13.0%         -2      -2           50
+2018-02-08    -10.1%         +2      +2           37
+2018-12-14    -19.3%        -18     -18           58
+2020-02-27    -33.7%         +0      +0           86
+2022-02-22    -12.9%        -20     -20           39
+2022-05-05    -24.5%         -5      -5          142
+2025-03-13    -18.8%         -3      -3           57
+2026-11-20    -11.6%         -1      -1           29
+
+Published walk-forward: 12/12 detected, median latency (all) -2.5, 1.13 false positives/yr
+
+Part B: training episode 2008-01-08 (max drawdown -19.0%) left out of every window
+  12/12 detected, median latency (all) -2.0, 1.19 false positives/yr, 4.9% of calm days in false alarm
+start         latency
+2010-05-20         -8
+2011-08-04         +5
+2011-12-19        -17
+2015-08-24         +2
+2016-01-13         +0
+2018-02-08         -2
+2018-12-14         -2
+2020-02-27         -1
+2022-02-22        -20
+2022-05-05         -5
+2025-03-13         -3
+2026-11-20         -1
+
+Pre-registered rule: part A PASS, part B PASS -> PASS
