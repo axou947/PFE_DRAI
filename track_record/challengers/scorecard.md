@@ -1,12 +1,12 @@
 # Challenger scorecard
 
-Live since 2026-10-05, last market day 2026-12-29. Every number is read from the published, hash-chained entries (docs/CHALLENGERS.md). Rebuilt every day.
+Live since 2026-10-05, last market day 2026-12-30. Every number is read from the published, hash-chained entries (docs/CHALLENGERS.md). Rebuilt every day.
 
 | model | days | chain | episodes scored | detected | median latency | false alarms (final) | pending |
 |---|---:|---|---:|---:|---:|---:|---:|
-| v2.2 (published) | 59 | ok | 1 | 1 | -1 | 0 | 0 |
-| vix_term | 59 | ok | 1 | 1 | -1 | 0 | 0 |
-| hy_credit | 59 | ok | 1 | 1 | +2 | 0 | 0 |
+| v2.2 (published) | 60 | ok | 1 | 1 | -1 | 0 | 0 |
+| vix_term | 60 | ok | 1 | 1 | -1 | 0 | 0 |
+| hy_credit | 60 | ok | 1 | 1 | +2 | 0 | 0 |
 
 ## Who called each stress episode first
 
